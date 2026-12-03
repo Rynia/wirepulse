@@ -50,7 +50,7 @@
     "build:pages": "npm run build && node scripts/build-pages.mjs",
     "lint": "tsc --noEmit",
     "test": "npm run build && npm run test:unit",
-    "test:unit": "tsc -p tsconfig.test.json && node --test \"dist-test/test/**/*.test.js\"",
+    "test:unit": "tsc -p tsconfig.test.json && node scripts/run-tests.mjs",
     "clean": "node -e \"import('node:fs').then(fs=>{fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('dist-test',{recursive:true,force:true});})\"",
     "prepublishOnly": "npm run clean && npm run build && npm run test:unit"
   },
