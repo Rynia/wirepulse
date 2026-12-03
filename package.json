@@ -28,7 +28,7 @@
   },
   "type": "module",
   "bin": {
-    "wirepulse": "./dist/cli.js"
+    "wirepulse": "dist/cli.js"
   },
   "exports": {
     ".": {
