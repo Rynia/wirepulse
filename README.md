@@ -2,6 +2,8 @@
 
 > **Pure zero-JS animated architecture SVGs from a human-friendly DSL or local Visual Studio — built natively for GitHub `README.md`.**
 
+[![Live Studio](https://img.shields.io/badge/▶%20Try%20Live%20Studio-rynia.github.io%2Fwirepulse-22d3ee?style=for-the-badge)](https://rynia.github.io/wirepulse/)
+
 [![npm version](https://img.shields.io/npm/v/wirepulse.svg)](https://www.npmjs.com/package/wirepulse)
 [![CI](https://github.com/Rynia/wirepulse/actions/workflows/ci.yml/badge.svg)](https://github.com/Rynia/wirepulse/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -28,15 +30,32 @@ Existing animated diagram tools rely on **JavaScript (GSAP / React)** — which 
 | **Live Animated Data Packets & Flows** | ✅ | ❌ | ✅ |
 | **Works Natively Inside GitHub `README.md` (Zero JS)** | ✅ | ✅ | ❌ *(blocked by CSP)* |
 | **Auto GitHub Light & Dark Mode (`prefers-color-scheme`)** | ✅ | ⚠️ | ❌ |
-| **Built-In Drag-and-Drop Local Visual Studio** | ✅ | ❌ | ⚠️ |
+| **1-Click Mermaid Flowchart Import & Auto-Icons** | ✅ | — | ❌ |
+| **Built-In Drag-and-Drop Visual Studio (Web + Local)** | ✅ | ❌ | ⚠️ |
 | **1-Click Export to SVG, 2x PNG & Animated WebM** | ✅ | ❌ | ❌ |
 | **Zero Runtime Dependencies (`npx` Cold Start < 1s)** | ✅ | ❌ | ❌ |
 
 ---
 
-## Visual Studio (`npx wirepulse studio`)
+## ✨ Already Have a Mermaid Diagram? Upgrade It in 1 Command
 
-Launch the local-first Visual Studio in one command — no account, no cloud server, no build step:
+Paste any existing Mermaid `flowchart` into the [**Live Web Studio**](https://rynia.github.io/wirepulse/) (`✨ Import Mermaid`) — or convert it right from your terminal:
+
+```bash
+# Convert Mermaid (.mmd) → editable .wp with auto-inferred icons & colors
+npx wirepulse import architecture.mmd -o architecture.wp
+
+# Or compile a Mermaid file straight into an animated zero-JS SVG!
+npx wirepulse build architecture.mmd -o docs/architecture.svg
+```
+
+`wirepulse` automatically recognizes databases, caches, queues, API gateways, AI agents, browsers, and clusters — assigning crisp inline vector icons, semantic colors, and animated packet flows out of the box.
+
+---
+
+## Visual Studio ([Try Online](https://rynia.github.io/wirepulse/) or `npx wirepulse studio`)
+
+Try it immediately in your browser at **[rynia.github.io/wirepulse](https://rynia.github.io/wirepulse/)** — or launch it locally with live disk saving (`Ctrl+S`):
 
 ```bash
 npx wirepulse studio

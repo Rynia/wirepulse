@@ -6,6 +6,8 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import {
   compileDiagram,
+  convertMermaidToWirepulse,
+  isMermaidSource,
   layoutDiagram,
   parseDiagram,
   renderSvg,
@@ -210,18 +212,63 @@ describe("Studio HTTP server", () => {
   });
 });
 
+describe("Mermaid importer", () => {
+  it("detects and converts Mermaid flowcharts with subgraphs, shapes, and smart icons/colors", () => {
+    const mmd = `
+flowchart LR
+  subgraph Backend
+    GW[API Gateway]
+    Cache[(Redis Cache)]
+    DB[(PostgreSQL)]
+    Queue[Kafka Bus]
+  end
+  Web[Web App] -->|HTTPS| GW
+  GW -.->|lookup| Cache
+  GW -->|write| DB
+  GW ==>|event| Queue
+`;
+    assert.equal(isMermaidSource(mmd), true);
+    assert.equal(isMermaidSource("title: Wirepulse\nnode a \"A\""), false);
+
+    const wp = convertMermaidToWirepulse(mmd, { title: "Orders" });
+    assert.ok(wp.includes("title: Orders"));
+    assert.ok(wp.includes('group Backend "Backend"'));
+    assert.ok(wp.includes("icon=shield"));
+    assert.ok(wp.includes("icon=bolt"));
+    assert.ok(wp.includes("icon=database"));
+    assert.ok(wp.includes("icon=queue"));
+    assert.ok(wp.includes("flow=dash"));
+    assert.ok(wp.includes("flow=pulse"));
+
+    // Auto-compile raw Mermaid directly via compileDiagram
+    const compiled = compileDiagram(mmd);
+    assert.equal(compiled.errors.length, 0);
+    assert.equal(compiled.validation.githubSafe, true);
+    assert.ok(compiled.svg.includes("API Gateway"));
+  });
+});
+
 describe("CLI end-to-end", () => {
-  it("runs init, build, build --light-dark, and validate successfully", () => {
+  it("runs init, import, build, build --light-dark, and validate successfully", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wirepulse-cli-"));
     const cliPath = path.resolve(process.cwd(), "dist", "cli.js");
     const wpFile = path.join(tmpDir, "arch.wp");
     const svgFile = path.join(tmpDir, "arch.svg");
+    const mmdFile = path.join(tmpDir, "legacy.mmd");
+    const importedWp = path.join(tmpDir, "legacy.wp");
 
     try {
       execFileSync(process.execPath, [cliPath, "init", wpFile, "--template", "microservices-kafka"], {
         stdio: "pipe",
       });
       assert.ok(fs.existsSync(wpFile));
+
+      fs.writeFileSync(mmdFile, "flowchart LR\n  A[Client] -->|HTTP| B[(Postgres)]\n", "utf8");
+      execFileSync(process.execPath, [cliPath, "import", mmdFile, "-o", importedWp], {
+        stdio: "pipe",
+      });
+      assert.ok(fs.existsSync(importedWp));
+      assert.ok(fs.readFileSync(importedWp, "utf8").includes("icon=database"));
 
       execFileSync(process.execPath, [cliPath, "build", wpFile, "-o", svgFile], {
         stdio: "pipe",

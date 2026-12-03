@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { convertMermaidToWirepulse } from "./mermaid.js";
 import { parseDiagram, updateNodeGridInSource } from "./parser.js";
 import { renderSvg } from "./renderer.js";
 import { buildStudioHtml } from "./studio-html.js";
@@ -140,6 +141,22 @@ export function startStudioServer(opts: StudioServerOptions): Promise<RunningStu
         const updatedSource = updateNodeGridInSource(source, nodeId, col, row);
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ source: updatedSource }));
+      } catch (err) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({ error: err instanceof Error ? err.message : String(err) })
+        );
+      }
+      return;
+    }
+
+    if (req.method === "POST" && reqUrl.pathname === "/api/import-mermaid") {
+      try {
+        const body = await readJsonBody(req);
+        const mermaid = typeof body.mermaid === "string" ? body.mermaid : "";
+        const converted = convertMermaidToWirepulse(mermaid);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ source: converted }));
       } catch (err) {
         res.writeHead(400, { "Content-Type": "application/json" });
         res.end(

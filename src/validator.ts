@@ -10,7 +10,7 @@ import type { ValidationIssue, ValidationResult } from "./types.js";
  */
 export function validateSvg(svg: string): ValidationResult {
   const issues: ValidationIssue[] = [];
-  const bytes = Buffer.byteLength(svg, "utf8");
+  const bytes = new TextEncoder().encode(svg).length;
   const trimmed = svg.trim();
 
   if (!trimmed.startsWith("<svg") || !trimmed.endsWith("</svg>")) {

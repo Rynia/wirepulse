@@ -7,14 +7,39 @@ export interface StudioHtmlOptions {
   fileName?: string;
   canSaveToDisk: boolean;
   version: string;
+  /** "server" calls /api/* on local Node server; "static" imports ./app/browser-core.js directly in browser (GitHub Pages). */
+  mode?: "server" | "static";
+  moduleImportPath?: string;
 }
 
 function safeJsonForScript(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
 }
 
+const SAMPLE_MERMAID = `flowchart LR
+  subgraph Client
+    Web[Next.js Web App]
+    Mob[Mobile App]
+  end
+  subgraph Backend
+    GW[API Gateway]
+    API[Order Service]
+    Cache[(Redis Cache)]
+    DB[(PostgreSQL)]
+    Bus[Kafka Event Bus]
+  end
+  Web -->|HTTPS| GW
+  Mob -->|HTTPS| GW
+  GW --> API
+  API -.->|lookup| Cache
+  API -->|write| DB
+  API ==>|publish| Bus`;
+
 export function buildStudioHtml(opts: StudioHtmlOptions): string {
+  const mode = opts.mode ?? "server";
+  const moduleImportPath = opts.moduleImportPath ?? "./app/browser-core.js";
   const bootstrap = safeJsonForScript({
+    mode,
     initialSource: opts.initialSource,
     fileName: opts.fileName ?? null,
     canSaveToDisk: opts.canSaveToDisk,
@@ -22,7 +47,70 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     templates: TEMPLATES,
     themes: THEME_NAMES,
     icons: ICON_NAMES,
+    sampleMermaid: SAMPLE_MERMAID,
   });
+
+  const engineSetupCode =
+    mode === "static"
+      ? `import * as WP from ${JSON.stringify(moduleImportPath)};
+    async function apiRender(payload) {
+      const { spec, errors } = WP.parseDiagram(payload.source || '');
+      const effectiveTheme = payload.theme || spec.theme;
+      const svg = WP.renderSvg(spec, {
+        theme: effectiveTheme,
+        speedMultiplier: payload.speedMultiplier || 1,
+        paused: Boolean(payload.paused),
+      });
+      const previewSvg =
+        effectiveTheme === 'auto'
+          ? WP.renderSvg(spec, {
+              theme: payload.previewMode === 'light' ? 'paper' : 'midnight',
+              speedMultiplier: payload.speedMultiplier || 1,
+              paused: Boolean(payload.paused),
+            })
+          : svg;
+      const validation = WP.validateSvg(svg);
+      return {
+        svg,
+        previewSvg,
+        errors,
+        validation,
+        nodeCount: spec.nodes.length,
+        edgeCount: spec.edges.length,
+      };
+    }
+    async function apiMoveNode(payload) {
+      return {
+        source: WP.updateNodeGridInSource(payload.source, payload.nodeId, payload.col, payload.row),
+      };
+    }
+    async function apiImportMermaid(mermaidText) {
+      return { source: WP.convertMermaidToWirepulse(mermaidText) };
+    }`
+      : `async function apiRender(payload) {
+      const res = await fetch('/api/render', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return await res.json();
+    }
+    async function apiMoveNode(payload) {
+      const res = await fetch('/api/move-node', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return await res.json();
+    }
+    async function apiImportMermaid(mermaidText) {
+      const res = await fetch('/api/import-mermaid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mermaid: mermaidText }),
+      });
+      return await res.json();
+    }`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -30,6 +118,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>wirepulse studio — Animated Architecture SVGs for GitHub READMEs</title>
+  <meta name="description" content="Free zero-JS animated architecture SVG compiler and visual studio built natively for GitHub READMEs. Import Mermaid diagrams or author clean .wp DSL." />
   <style>
     :root {
       --bg: #090c14;
@@ -40,6 +129,8 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       --muted: #94a3b8;
       --accent: #22d3ee;
       --accent-soft: rgba(34, 211, 238, 0.14);
+      --violet: #a78bfa;
+      --violet-soft: rgba(167, 139, 250, 0.15);
       --emerald: #34d399;
       --rose: #fb7185;
       --amber: #fbbf24;
@@ -61,20 +152,23 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 16px;
+      padding: 0 14px;
       background: var(--panel);
       border-bottom: 1px solid var(--border);
-      gap: 12px;
+      gap: 10px;
       z-index: 20;
+      overflow-x: auto;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 9px;
+      gap: 8px;
       font-weight: 700;
       font-size: 15px;
       letter-spacing: -0.02em;
       white-space: nowrap;
+      text-decoration: none;
+      color: var(--text);
     }
     .brand-dot {
       width: 9px;
@@ -101,11 +195,11 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     .toolbar-group {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       flex-wrap: nowrap;
     }
 
-    select, button {
+    select, button, a.btn-link {
       font-family: var(--sans);
       font-size: 12.5px;
       color: var(--text);
@@ -116,8 +210,12 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       cursor: pointer;
       transition: border-color 0.15s, background 0.15s, transform 0.1s;
       white-space: nowrap;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
     }
-    select:hover, button:hover {
+    select:hover, button:hover, a.btn-link:hover {
       border-color: #3b4b70;
       background: #1b243a;
     }
@@ -130,6 +228,26 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     }
     button.primary:hover {
       background: linear-gradient(135deg, #06b6d4, #3b82f6);
+    }
+    button.mermaid-btn {
+      background: var(--violet-soft);
+      border-color: rgba(167, 139, 250, 0.45);
+      color: #ddd6fe;
+      font-weight: 600;
+    }
+    button.mermaid-btn:hover {
+      background: rgba(167, 139, 250, 0.25);
+      border-color: var(--violet);
+    }
+    a.star-btn {
+      background: rgba(251, 191, 36, 0.12);
+      border-color: rgba(251, 191, 36, 0.4);
+      color: #fde68a;
+      font-weight: 600;
+    }
+    a.star-btn:hover {
+      background: rgba(251, 191, 36, 0.22);
+      border-color: var(--amber);
     }
     button.active {
       border-color: var(--accent);
@@ -273,12 +391,8 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       max-width: 100%;
       height: auto;
     }
-    #svg-container g.wp-node {
-      cursor: grab;
-    }
-    #svg-container g.wp-node:active {
-      cursor: grabbing;
-    }
+    #svg-container g.wp-node { cursor: grab; }
+    #svg-container g.wp-node:active { cursor: grabbing; }
     #svg-container g.wp-node:hover .wp-node-card {
       stroke: var(--accent);
       stroke-width: 1.75;
@@ -317,6 +431,54 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       cursor: pointer;
     }
     .icon-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Mermaid Import Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(4px);
+      z-index: 60;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 620px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal-box h2 { font-size: 16px; font-weight: 700; }
+    .modal-box p { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+    textarea#mermaid-input {
+      width: 100%;
+      height: 220px;
+      resize: vertical;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b0f1a;
+      color: #e2e8f0;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.55;
+      outline: none;
+    }
+    textarea#mermaid-input:focus { border-color: var(--violet); }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
 
     /* Status Bar */
     .statusbar {
@@ -363,14 +525,15 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
 <body>
   <div class="app">
     <header class="topbar">
-      <div class="brand">
+      <a class="brand" href="https://github.com/Rynia/wirepulse" target="_blank" rel="noopener">
         <span class="brand-dot"></span>
         <span>wirepulse</span>
         <span class="brand-tag" id="version-tag">studio</span>
-      </div>
+      </a>
 
       <div class="toolbar-group">
         <select id="template-select" title="Load a starter architecture template"></select>
+        <button id="btn-import-mermaid" class="mermaid-btn" title="Paste a static Mermaid flowchart and animate it instantly">✨ Import Mermaid</button>
         <select id="theme-select" title="Override diagram theme"></select>
         <button id="btn-play" title="Pause or resume SVG animations">⏸ Pause</button>
         <select id="speed-select" title="Animation speed multiplier">
@@ -387,6 +550,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         <button id="btn-export-png" title="Export crisp 2x Retina PNG">PNG</button>
         <button id="btn-export-webm" title="Record 3.5s animated WebM video">WebM</button>
         <button id="btn-export-svg" class="primary" title="Download pure zero-JS animated SVG">⬇ Download SVG</button>
+        <a class="btn-link star-btn" href="https://github.com/Rynia/wirepulse" target="_blank" rel="noopener">★ Star</a>
       </div>
     </header>
 
@@ -446,14 +610,28 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         <span id="size-status">0.0 KB</span>
         <span id="counts-status">0 nodes · 0 edges</span>
       </div>
-      <div>wirepulse · 100% local · zero-JS SVG</div>
+      <div>wirepulse · 100% client-side · zero-JS SVG</div>
     </footer>
+  </div>
+
+  <!-- Mermaid Import Modal -->
+  <div id="mermaid-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Import Mermaid Flowchart">
+    <div class="modal-box">
+      <h2>✨ Upgrade Mermaid Flowchart → Animated SVG</h2>
+      <p>Paste any Mermaid <code>flowchart</code> or <code>graph</code> below. wirepulse automatically infers developer icons, semantic colors, cluster groups, and animated packet flows.</p>
+      <textarea id="mermaid-input" spellcheck="false"></textarea>
+      <div class="modal-actions">
+        <button id="btn-mermaid-cancel">Cancel</button>
+        <button id="btn-mermaid-convert" class="primary">Convert &amp; Animate</button>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast"></div>
 
-  <script>
+  <script type="module">
     const BOOT = ${bootstrap};
+    ${engineSetupCode}
 
     const editor = document.getElementById('dsl-editor');
     const svgContainer = document.getElementById('svg-container');
@@ -473,6 +651,8 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     const btnSave = document.getElementById('btn-save');
     const btnGhDark = document.getElementById('btn-gh-dark');
     const btnGhLight = document.getElementById('btn-gh-light');
+    const mermaidModal = document.getElementById('mermaid-modal');
+    const mermaidInput = document.getElementById('mermaid-input');
 
     let currentSvg = '';
     let isPaused = false;
@@ -485,8 +665,9 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       document.getElementById('editor-filename').textContent = BOOT.fileName;
     }
     if (BOOT.canSaveToDisk) {
-      btnSave.style.display = 'inline-block';
+      btnSave.style.display = 'inline-flex';
     }
+    mermaidInput.value = BOOT.sampleMermaid;
 
     function showToast(msg) {
       toastEl.textContent = msg;
@@ -531,7 +712,6 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       iconGrid.appendChild(chip);
     }
 
-    // Load initial source (or URL hash share if present)
     function loadInitialSource() {
       const hash = window.location.hash;
       if (hash.startsWith('#wp=')) {
@@ -553,17 +733,11 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         previewMode: ghPreviewMode,
       };
       try {
-        const res = await fetch('/api/render', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json();
+        const data = await apiRender(payload);
         currentSvg = data.svg || '';
         svgContainer.innerHTML = data.previewSvg || currentSvg;
         attachNodeDragHandlers();
 
-        // Update error panel
         if (data.errors && data.errors.length > 0) {
           errorsPanel.innerHTML = data.errors
             .map((e) => 'Line ' + e.line + ': ' + e.message)
@@ -573,7 +747,6 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
           errorsPanel.classList.remove('visible');
         }
 
-        // Update status bar
         const val = data.validation;
         if (val && val.githubSafe) {
           cspStatus.textContent = '✔ GitHub CSP Safe (0 scripts)';
@@ -592,10 +765,9 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
 
     function scheduleRender() {
       clearTimeout(renderTimer);
-      renderTimer = setTimeout(renderNow, 120);
+      renderTimer = setTimeout(renderNow, 90);
     }
 
-    // Drag-and-drop node repositioning -> snaps to grid & updates DSL col/row
     function attachNodeDragHandlers() {
       const svgEl = svgContainer.querySelector('svg');
       if (!svgEl) return;
@@ -625,24 +797,19 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
 
             if (Math.abs(dx) < 35 && Math.abs(dy) < 25) return;
 
-            const deltaCol = Math.round(dx / 292);
-            const deltaRow = Math.round(dy / 122);
+            const deltaCol = Math.round(dx / 316);
+            const deltaRow = Math.round(dy / 128);
             if (deltaCol === 0 && deltaRow === 0) return;
 
             const nextCol = Math.max(0, origCol + deltaCol);
             const nextRow = Math.max(0, origRow + deltaRow);
 
-            const resp = await fetch('/api/move-node', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                source: editor.value,
-                nodeId,
-                col: nextCol,
-                row: nextRow,
-              }),
+            const updated = await apiMoveNode({
+              source: editor.value,
+              nodeId,
+              col: nextCol,
+              row: nextRow,
             });
-            const updated = await resp.json();
             if (updated.source) {
               editor.value = updated.source;
               showToast('Moved "' + nodeId + '" → col=' + nextCol + ' row=' + nextRow);
@@ -672,6 +839,30 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       templateSelect.value = '';
     });
 
+    // Mermaid import modal
+    document.getElementById('btn-import-mermaid').onclick = () => {
+      mermaidModal.classList.add('open');
+      mermaidInput.focus();
+    };
+    document.getElementById('btn-mermaid-cancel').onclick = () => {
+      mermaidModal.classList.remove('open');
+    };
+    mermaidModal.addEventListener('click', (e) => {
+      if (e.target === mermaidModal) mermaidModal.classList.remove('open');
+    });
+    document.getElementById('btn-mermaid-convert').onclick = async () => {
+      const raw = mermaidInput.value.trim();
+      if (!raw) return;
+      const converted = await apiImportMermaid(raw);
+      if (converted.source) {
+        editor.value = converted.source;
+        themeSelect.value = '';
+        mermaidModal.classList.remove('open');
+        await renderNow();
+        showToast('Converted Mermaid → animated wirepulse SVG!');
+      }
+    };
+
     btnPlay.addEventListener('click', () => {
       isPaused = !isPaused;
       btnPlay.textContent = isPaused ? '▶ Play' : '⏸ Pause';
@@ -695,7 +886,6 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       renderNow();
     });
 
-    // Zoom controls
     function applyZoom() {
       svgContainer.style.transform = 'scale(' + zoom.toFixed(2) + ')';
       zoomLabel.textContent = Math.round(zoom * 100) + '%';
@@ -704,7 +894,6 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     document.getElementById('btn-zoom-out').onclick = () => { zoom = Math.max(0.4, zoom - 0.15); applyZoom(); };
     document.getElementById('btn-zoom-reset').onclick = () => { zoom = 1; applyZoom(); };
 
-    // Quick inserts
     let quickCounter = 1;
     document.getElementById('btn-add-node').onclick = () => {
       const id = 'svc' + quickCounter++;
@@ -722,7 +911,6 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     document.getElementById('btn-icons').onclick = () => iconDrawer.classList.toggle('open');
     document.getElementById('btn-close-icons').onclick = () => iconDrawer.classList.remove('open');
 
-    // Share URL
     document.getElementById('btn-share').onclick = () => {
       const encoded = btoa(unescape(encodeURIComponent(editor.value)));
       const url = window.location.origin + window.location.pathname + '#wp=' + encoded;
@@ -731,7 +919,6 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       showToast('Shareable URL copied to clipboard!');
     };
 
-    // Download pure animated SVG
     document.getElementById('btn-export-svg').onclick = () => {
       if (!currentSvg) return;
       const blob = new Blob([currentSvg], { type: 'image/svg+xml;charset=utf-8' });
@@ -743,7 +930,6 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       showToast('Downloaded pure zero-JS architecture.svg!');
     };
 
-    // Copy GitHub README snippet
     document.getElementById('btn-copy-md').onclick = () => {
       const snippet = [
         '<picture>',
@@ -756,7 +942,6 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       showToast('Copied GitHub README <picture> snippet!');
     };
 
-    // Export 2x Retina PNG
     document.getElementById('btn-export-png').onclick = async () => {
       if (!currentSvg) return;
       const svgEl = svgContainer.querySelector('svg');
@@ -783,7 +968,6 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       img.src = url;
     };
 
-    // Export Animated WebM Video (3.5s capture via Canvas + MediaRecorder)
     document.getElementById('btn-export-webm').onclick = async () => {
       const svgEl = svgContainer.querySelector('svg');
       if (!svgEl || typeof MediaRecorder === 'undefined') {
@@ -831,7 +1015,6 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       img.src = url;
     };
 
-    // Save to disk (when opened with --file)
     async function saveToDisk() {
       if (!BOOT.canSaveToDisk) return;
       const res = await fetch('/api/save', {
@@ -854,7 +1037,6 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       }
     });
 
-    // Initial render
     renderNow();
   </script>
 </body>

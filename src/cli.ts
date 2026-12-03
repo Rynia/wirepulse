@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { compileDiagram, VERSION } from "./index.js";
+import { compileDiagram, convertMermaidToWirepulse, VERSION } from "./index.js";
 import { startStudioServer } from "./studio.js";
 import { getTemplateById, TEMPLATES } from "./templates.js";
 import { THEME_NAMES } from "./themes.js";
@@ -22,7 +22,8 @@ ${fmt("1", "USAGE")}
   wirepulse <command> [options]
 
 ${fmt("1", "COMMANDS")}
-  build <file>      Compile a .wp or .json diagram into an animated .svg
+  build <file>      Compile a .wp, .mmd (Mermaid), or .json diagram into an animated .svg
+  import <mmd>      Convert a Mermaid flowchart (.mmd) into an animated .wp diagram
   watch <file>      Watch a diagram file and rebuild automatically on save
   studio            Launch the local interactive Visual Studio in your browser
   validate <svg>    Verify GitHub README / Camo CSP safety of an SVG file
@@ -241,6 +242,27 @@ async function main(): Promise<void> {
       console.log(`  ${fmt(color, issue.severity.toUpperCase())} [${issue.code}] ${issue.message}`);
     }
     if (!res.githubSafe) process.exit(1);
+    return;
+  }
+
+  if (cmd === "import") {
+    const input = positionals[1];
+    if (!input || !fs.existsSync(input)) {
+      console.error(`${fmt("31", "Error:")} Missing Mermaid input file. Usage: wirepulse import <diagram.mmd> [-o out.wp]`);
+      process.exit(2);
+    }
+    const resolvedInput = path.resolve(input);
+    const parsedName = path.parse(resolvedInput);
+    const outWp = path.resolve(values.out || path.join(parsedName.dir, `${parsedName.name}.wp`));
+    const mermaidRaw = fs.readFileSync(resolvedInput, "utf8");
+    const wpSource = convertMermaidToWirepulse(mermaidRaw, {
+      title: parsedName.name.replace(/[-_]+/g, " "),
+    });
+    const outDir = path.dirname(outWp);
+    if (outDir && !fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(outWp, wpSource, "utf8");
+    console.log(`${fmt("32", "✔")} Converted Mermaid → ${fmt("36", outWp)}`);
+    console.log(`  Next: ${fmt("36", `wirepulse build ${path.basename(outWp)}`)} or ${fmt("36", `wirepulse studio --file ${path.basename(outWp)}`)}`);
     return;
   }
 
