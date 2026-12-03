@@ -1,0 +1,60 @@
+{
+  "name": "wirepulse",
+  "version": "0.1.0",
+  "description": "Zero-dependency Diagram-as-Code compiler and local Visual Studio for pure zero-JS animated architecture SVGs that work natively in GitHub READMEs.",
+  "keywords": [
+    "svg",
+    "diagram",
+    "diagram-as-code",
+    "architecture",
+    "animated-svg",
+    "github-readme",
+    "flowchart",
+    "system-design",
+    "dark-mode",
+    "visualization",
+    "cli",
+    "studio"
+  ],
+  "license": "MIT",
+  "author": "Rynia",
+  "homepage": "https://github.com/Rynia/wirepulse#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Rynia/wirepulse.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Rynia/wirepulse/issues"
+  },
+  "type": "module",
+  "bin": {
+    "wirepulse": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "lint": "tsc --noEmit",
+    "test": "npm run build && npm run test:unit",
+    "test:unit": "tsc -p tsconfig.test.json && node --test \"dist-test/test/**/*.test.js\"",
+    "clean": "node -e \"import('node:fs').then(fs=>{fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('dist-test',{recursive:true,force:true});})\"",
+    "prepublishOnly": "npm run clean && npm run build && npm run test:unit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}

@@ -1,0 +1,244 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, it } from "node:test";
+import {
+  compileDiagram,
+  layoutDiagram,
+  parseDiagram,
+  renderSvg,
+  startStudioServer,
+  TEMPLATES,
+  updateNodeGridInSource,
+  validateSvg,
+} from "../src/index.js";
+
+describe("parseDiagram (DSL & JSON)", () => {
+  it("parses headers, groups, nodes, edges, and bidirectional arrows", () => {
+    const src = `
+# Sample architecture
+title: Demo Flow
+subtitle: Edge to DB
+theme: auto
+direction: LR
+speed: fast
+
+group core "Core API" color=violet
+node web "Web App" sub="React" icon=browser color=cyan pulse=true
+node api "API" sub="Node" icon=server color=violet badge="p99 3ms" group=core
+node db "Postgres" icon=database color=emerald col=2 row=0
+
+web -> api "HTTPS" flow=packet packets=2 color=cyan
+api <-> db "SQL" flow=dash curve=ortho
+`;
+    const { spec, errors } = parseDiagram(src);
+    assert.equal(errors.length, 0);
+    assert.equal(spec.title, "Demo Flow");
+    assert.equal(spec.subtitle, "Edge to DB");
+    assert.equal(spec.theme, "auto");
+    assert.equal(spec.speed, "fast");
+    assert.equal(spec.groups.length, 1);
+    assert.equal(spec.nodes.length, 3);
+    assert.equal(spec.edges.length, 2);
+    assert.equal(spec.edges[0].packets, 2);
+    assert.equal(spec.edges[1].bidir, true);
+    assert.equal(spec.edges[1].curve, "ortho");
+    assert.equal(spec.nodes[2].col, 2);
+    assert.equal(spec.nodes[2].row, 0);
+  });
+
+  it("parses JSON diagram specs cleanly", () => {
+    const json = JSON.stringify({
+      title: "JSON Spec",
+      theme: "midnight",
+      nodes: [
+        { id: "a", label: "Client", icon: "user", color: "cyan" },
+        { id: "b", label: "Server", icon: "server", color: "emerald" },
+      ],
+      edges: [{ from: "a", to: "b", label: "RPC", flow: "pulse" }],
+    });
+    const { spec, errors } = parseDiagram(json);
+    assert.equal(errors.length, 0);
+    assert.equal(spec.nodes.length, 2);
+    assert.equal(spec.edges.length, 1);
+    assert.equal(spec.edges[0].flow, "pulse");
+  });
+
+  it("updates node grid coordinates in source text without clobbering other attributes", () => {
+    const src = `node api "API Gateway" icon=shield color=violet\nnode db "DB" col=1 row=0`;
+    const updated1 = updateNodeGridInSource(src, "api", 2, 1);
+    assert.ok(updated1.includes('node api "API Gateway" icon=shield color=violet col=2 row=1'));
+    const updated2 = updateNodeGridInSource(updated1, "db", 3, 2);
+    assert.ok(updated2.includes('node db "DB" col=3 row=2'));
+  });
+
+  it("reports line-numbered syntax diagnostics on unknown lines", () => {
+    const { errors } = parseDiagram("theme: unknown-theme\nbogus statement here");
+    assert.equal(errors.length, 2);
+    assert.equal(errors[0].line, 1);
+    assert.equal(errors[1].line, 2);
+  });
+});
+
+describe("layoutDiagram", () => {
+  it("handles cyclic graphs without infinite loops and computes group bounds", () => {
+    const { spec } = parseDiagram(`
+group g1 "Ring" color=cyan
+node a "A" group=g1
+node b "B" group=g1
+node c "C"
+a -> b
+b -> a
+b -> c
+`);
+    const layout = layoutDiagram(spec);
+    assert.equal(layout.nodes.length, 3);
+    assert.equal(layout.groups.length, 1);
+    assert.ok(layout.width > 500);
+    assert.ok(layout.height > 200);
+
+    const g1 = layout.groups[0];
+    const nodeA = layout.nodes.find((n) => n.node.id === "a")!;
+    assert.ok(g1.x < nodeA.x);
+    assert.ok(g1.y < nodeA.y);
+    assert.ok(g1.x + g1.width > nodeA.x + nodeA.width);
+  });
+
+  it("supports top-to-bottom (TB) layout direction", () => {
+    const { spec } = parseDiagram(`
+direction: TB
+node top "Top"
+node mid "Mid"
+node bot "Bottom"
+top -> mid
+mid -> bot
+`);
+    const layout = layoutDiagram(spec);
+    const yTop = layout.nodes.find((n) => n.node.id === "top")!.y;
+    const yMid = layout.nodes.find((n) => n.node.id === "mid")!.y;
+    const yBot = layout.nodes.find((n) => n.node.id === "bot")!.y;
+    assert.ok(yTop < yMid && yMid < yBot);
+  });
+});
+
+describe("renderSvg & validateSvg", () => {
+  it("compiles all 6 built-in templates into GitHub-CSP-safe zero-JS animated SVGs", () => {
+    for (const tpl of TEMPLATES) {
+      const { svg, errors, validation } = compileDiagram(tpl.source);
+      assert.equal(errors.length, 0, `Template "${tpl.id}" had parse errors`);
+      assert.equal(validation.valid, true, `Template "${tpl.id}" failed SVG validation`);
+      assert.equal(validation.githubSafe, true, `Template "${tpl.id}" failed GitHub CSP check`);
+      assert.ok(svg.includes("prefers-reduced-motion"), `Template "${tpl.id}" missing reduced-motion rule`);
+      assert.ok(!/<script/i.test(svg), `Template "${tpl.id}" must not contain <script>`);
+    }
+  });
+
+  it("embeds dark-mode media query for theme: auto and escapes XML special chars", () => {
+    const { spec } = parseDiagram(`
+title: Auth <OAuth2> & "PKCE"
+theme: auto
+node a "A & B" sub="1 < 2"
+node b "C"
+a -> b "x & y"
+`);
+    const svg = renderSvg(spec);
+    assert.ok(svg.includes("@media (prefers-color-scheme: dark)"));
+    assert.ok(svg.includes("Auth &lt;OAuth2&gt; &amp; &quot;PKCE&quot;"));
+    assert.equal(validateSvg(svg).githubSafe, true);
+  });
+
+  it("flags unsafe SVGs containing scripts, event handlers, or external URLs", () => {
+    const badSvg = `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect onclick="x()" /><image href="https://evil.test/a.png" /></svg>`;
+    const res = validateSvg(badSvg);
+    assert.equal(res.valid, false);
+    assert.equal(res.githubSafe, false);
+    const codes = new Set(res.issues.map((i) => i.code));
+    assert.ok(codes.has("script-tag"));
+    assert.ok(codes.has("inline-event-handler"));
+    assert.ok(codes.has("external-asset-url"));
+  });
+});
+
+describe("Studio HTTP server", () => {
+  it("serves studio HTML and responds cleanly to /api/health, /api/render, and /api/move-node", async () => {
+    const studio = await startStudioServer({ port: 0, version: "0.1.0" });
+    try {
+      const htmlRes = await fetch(studio.url);
+      assert.equal(htmlRes.status, 200);
+      const html = await htmlRes.text();
+      assert.ok(html.includes("wirepulse studio"));
+
+      const healthRes = await fetch(`${studio.url}/api/health`);
+      const health = (await healthRes.json()) as { ok: boolean };
+      assert.equal(health.ok, true);
+
+      const renderRes = await fetch(`${studio.url}/api/render`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source: TEMPLATES[0].source,
+          previewMode: "dark",
+        }),
+      });
+      const renderData = (await renderRes.json()) as {
+        svg: string;
+        validation: { githubSafe: boolean };
+        nodeCount: number;
+      };
+      assert.equal(renderRes.status, 200);
+      assert.equal(renderData.validation.githubSafe, true);
+      assert.ok(renderData.nodeCount >= 5);
+      assert.ok(renderData.svg.startsWith("<svg"));
+
+      const moveRes = await fetch(`${studio.url}/api/move-node`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source: TEMPLATES[0].source,
+          nodeId: "agent",
+          col: 2,
+          row: 1,
+        }),
+      });
+      const moveData = (await moveRes.json()) as { source: string };
+      assert.ok(moveData.source.includes("col=2 row=1"));
+    } finally {
+      await studio.close();
+    }
+  });
+});
+
+describe("CLI end-to-end", () => {
+  it("runs init, build, build --light-dark, and validate successfully", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wirepulse-cli-"));
+    const cliPath = path.resolve(process.cwd(), "dist", "cli.js");
+    const wpFile = path.join(tmpDir, "arch.wp");
+    const svgFile = path.join(tmpDir, "arch.svg");
+
+    try {
+      execFileSync(process.execPath, [cliPath, "init", wpFile, "--template", "microservices-kafka"], {
+        stdio: "pipe",
+      });
+      assert.ok(fs.existsSync(wpFile));
+
+      execFileSync(process.execPath, [cliPath, "build", wpFile, "-o", svgFile], {
+        stdio: "pipe",
+      });
+      assert.ok(fs.existsSync(svgFile));
+
+      execFileSync(process.execPath, [cliPath, "validate", svgFile], {
+        stdio: "pipe",
+      });
+
+      execFileSync(process.execPath, [cliPath, "build", wpFile, "-o", svgFile, "--light-dark"], {
+        stdio: "pipe",
+      });
+      assert.ok(fs.existsSync(path.join(tmpDir, "arch-light.svg")));
+      assert.ok(fs.existsSync(path.join(tmpDir, "arch-dark.svg")));
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

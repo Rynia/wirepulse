@@ -1,0 +1,197 @@
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { parseDiagram, updateNodeGridInSource } from "./parser.js";
+import { renderSvg } from "./renderer.js";
+import { buildStudioHtml } from "./studio-html.js";
+import { TEMPLATES } from "./templates.js";
+import type { ThemeName } from "./types.js";
+import { validateSvg } from "./validator.js";
+
+export interface StudioServerOptions {
+  port: number;
+  host?: string;
+  filePath?: string;
+  outSvgPath?: string;
+  version: string;
+}
+
+export interface RunningStudio {
+  server: http.Server;
+  url: string;
+  close: () => Promise<void>;
+}
+
+function readJsonBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    let raw = "";
+    req.on("data", (chunk: Buffer) => {
+      raw += chunk.toString("utf8");
+      if (raw.length > 2_000_000) {
+        reject(new Error("Request payload too large"));
+      }
+    });
+    req.on("end", () => {
+      try {
+        resolve(raw ? (JSON.parse(raw) as Record<string, unknown>) : {});
+      } catch (err) {
+        reject(err);
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+export function startStudioServer(opts: StudioServerOptions): Promise<RunningStudio> {
+  const host = opts.host ?? "127.0.0.1";
+  const resolvedFile = opts.filePath ? path.resolve(opts.filePath) : undefined;
+  const initialSource =
+    resolvedFile && fs.existsSync(resolvedFile)
+      ? fs.readFileSync(resolvedFile, "utf8")
+      : TEMPLATES[0].source;
+
+  const html = buildStudioHtml({
+    initialSource,
+    fileName: resolvedFile ? path.basename(resolvedFile) : undefined,
+    canSaveToDisk: Boolean(resolvedFile),
+    version: opts.version,
+  });
+
+  const server = http.createServer(async (req, res) => {
+    const reqUrl = new URL(req.url ?? "/", `http://${host}:${opts.port}`);
+
+    if (req.method === "GET" && (reqUrl.pathname === "/" || reqUrl.pathname === "/index.html")) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(html);
+      return;
+    }
+
+    if (req.method === "GET" && reqUrl.pathname === "/api/health") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, version: opts.version }));
+      return;
+    }
+
+    if (req.method === "POST" && reqUrl.pathname === "/api/render") {
+      try {
+        const body = await readJsonBody(req);
+        const source = typeof body.source === "string" ? body.source : "";
+        const themeOverride =
+          typeof body.theme === "string" && body.theme.length > 0
+            ? (body.theme as ThemeName)
+            : undefined;
+        const speedMultiplier =
+          typeof body.speedMultiplier === "number" ? body.speedMultiplier : 1;
+        const paused = Boolean(body.paused);
+        const previewMode = body.previewMode === "light" ? "light" : "dark";
+
+        const { spec, errors } = parseDiagram(source);
+        const effectiveTheme = themeOverride ?? spec.theme;
+
+        // Pure export SVG (preserves `auto` media query!)
+        const svg = renderSvg(spec, {
+          theme: effectiveTheme,
+          speedMultiplier,
+          paused,
+        });
+
+        // For the interactive GitHub Light/Dark preview toggle, force light/dark when theme === 'auto'
+        const previewSvg =
+          effectiveTheme === "auto"
+            ? renderSvg(spec, {
+                theme: previewMode === "light" ? "paper" : "midnight",
+                speedMultiplier,
+                paused,
+              })
+            : svg;
+
+        const validation = validateSvg(svg);
+
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            svg,
+            previewSvg,
+            errors,
+            validation,
+            nodeCount: spec.nodes.length,
+            edgeCount: spec.edges.length,
+          })
+        );
+      } catch (err) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            error: err instanceof Error ? err.message : String(err),
+          })
+        );
+      }
+      return;
+    }
+
+    if (req.method === "POST" && reqUrl.pathname === "/api/move-node") {
+      try {
+        const body = await readJsonBody(req);
+        const source = typeof body.source === "string" ? body.source : "";
+        const nodeId = typeof body.nodeId === "string" ? body.nodeId : "";
+        const col = typeof body.col === "number" ? Math.max(0, Math.round(body.col)) : 0;
+        const row = typeof body.row === "number" ? Math.max(0, Math.round(body.row)) : 0;
+
+        const updatedSource = updateNodeGridInSource(source, nodeId, col, row);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ source: updatedSource }));
+      } catch (err) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({ error: err instanceof Error ? err.message : String(err) })
+        );
+      }
+      return;
+    }
+
+    if (req.method === "POST" && reqUrl.pathname === "/api/save") {
+      if (!resolvedFile) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "No file attached to studio session." }));
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        if (typeof body.source === "string") {
+          fs.writeFileSync(resolvedFile, body.source, "utf8");
+        }
+        if (opts.outSvgPath && typeof body.svg === "string") {
+          fs.writeFileSync(path.resolve(opts.outSvgPath), body.svg, "utf8");
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true }));
+      } catch (err) {
+        res.writeHead(500, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({ error: err instanceof Error ? err.message : String(err) })
+        );
+      }
+      return;
+    }
+
+    res.writeHead(404, { "Content-Type": "text/plain" });
+    res.end("Not Found");
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(opts.port, host, () => {
+      const addr = server.address();
+      const actualPort =
+        addr && typeof addr === "object" ? addr.port : opts.port;
+      resolve({
+        server,
+        url: `http://${host}:${actualPort}`,
+        close: () =>
+          new Promise<void>((resClose) => {
+            server.close(() => resClose());
+          }),
+      });
+    });
+  });
+}

@@ -1,0 +1,415 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1608 410" width="1608" height="410" role="img" aria-label="Hybrid RAG Retrieval Engine" class="wp-root">
+  <title>Hybrid RAG Retrieval Engine</title>
+
+  <defs>
+    <pattern id="wp-grid-pattern" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1.1" fill="var(--wp-grid)" />
+    </pattern>
+    <filter id="wp-card-shadow" x="-10%" y="-12%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="var(--wp-shadow)" flood-opacity="1" />
+    </filter>
+    <filter id="wp-glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="2.6" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    
+    <marker id="wp-arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-cyan)" />
+    </marker>
+    <marker id="wp-arrow-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-violet)" />
+    </marker>
+    <marker id="wp-arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-emerald)" />
+    </marker>
+    <marker id="wp-arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-amber)" />
+    </marker>
+    <marker id="wp-arrow-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-rose)" />
+    </marker>
+    <marker id="wp-arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-blue)" />
+    </marker>
+    <marker id="wp-arrow-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-orange)" />
+    </marker>
+    <marker id="wp-arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-slate)" />
+    </marker>
+  </defs>
+
+  <style>
+    
+    svg {
+      color-scheme: dark;
+      --wp-bg: #071a33;
+      --wp-bg-2: #0a2242;
+      --wp-grid: rgba(96, 165, 250, 0.24);
+      --wp-card: #0b2547;
+      --wp-border: #1e4b82;
+      --wp-text: #eff6ff;
+      --wp-sub: #93c5fd;
+      --wp-muted: #60a5fa;
+      --wp-edge: #2563eb;
+      --wp-label-bg: #081f3d;
+      --wp-label-border: #1d4ed8;
+      --wp-group-bg: rgba(37, 99, 235, 0.12);
+      --wp-group-border: rgba(147, 197, 253, 0.35);
+      --wp-badge-bg: rgba(7, 26, 51, 0.9);
+      --wp-shadow: rgba(2, 10, 24, 0.55);
+      --wp-font: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+      --wp-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+      --wp-cyan: #22d3ee;
+      --wp-cyan-glow: #06b6d4;
+      --wp-cyan-soft: rgba(34,211,238,0.13);
+      --wp-cyan-text: #67e8f9;
+      --wp-violet: #a78bfa;
+      --wp-violet-glow: #8b5cf6;
+      --wp-violet-soft: rgba(167,139,250,0.14);
+      --wp-violet-text: #c4b5fd;
+      --wp-emerald: #34d399;
+      --wp-emerald-glow: #10b981;
+      --wp-emerald-soft: rgba(52,211,153,0.13);
+      --wp-emerald-text: #6ee7b7;
+      --wp-amber: #fbbf24;
+      --wp-amber-glow: #f59e0b;
+      --wp-amber-soft: rgba(251,191,36,0.13);
+      --wp-amber-text: #fde68a;
+      --wp-rose: #fb7185;
+      --wp-rose-glow: #f43f5e;
+      --wp-rose-soft: rgba(251,113,133,0.14);
+      --wp-rose-text: #fda4af;
+      --wp-blue: #60a5fa;
+      --wp-blue-glow: #3b82f6;
+      --wp-blue-soft: rgba(96,165,250,0.14);
+      --wp-blue-text: #93c5fd;
+      --wp-orange: #fb923c;
+      --wp-orange-glow: #f97316;
+      --wp-orange-soft: rgba(251,146,60,0.14);
+      --wp-orange-text: #fdba74;
+      --wp-slate: #94a3b8;
+      --wp-slate-glow: #64748b;
+      --wp-slate-soft: rgba(148,163,184,0.14);
+      --wp-slate-text: #cbd5e1;
+    }
+
+    .wp-root {
+      font-family: var(--wp-font);
+    }
+    .wp-title {
+      font-size: 18px;
+      font-weight: 700;
+      fill: var(--wp-text);
+      letter-spacing: -0.02em;
+    }
+    .wp-subtitle {
+      font-size: 12.5px;
+      font-weight: 400;
+      fill: var(--wp-sub);
+    }
+    .wp-group-rect {
+      fill: var(--wp-group-bg);
+      stroke-width: 1.25;
+      stroke-dasharray: 5 5;
+    }
+    .wp-group-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .wp-node-card {
+      fill: var(--wp-card);
+      stroke: var(--wp-border);
+      stroke-width: 1.25;
+      filter: url(#wp-card-shadow);
+    }
+    .wp-node-title {
+      font-size: 13.5px;
+      font-weight: 650;
+      fill: var(--wp-text);
+      letter-spacing: -0.01em;
+    }
+    .wp-node-sub {
+      font-size: 11px;
+      font-weight: 400;
+      fill: var(--wp-sub);
+    }
+    .wp-node-badge-text {
+      font-family: var(--wp-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+    }
+    .wp-edge-base {
+      fill: none;
+      stroke: var(--wp-edge);
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      opacity: 0.65;
+    }
+    .wp-edge-flow {
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      animation-play-state: running;
+    }
+    .wp-edge-dash {
+      stroke-dasharray: 7 7;
+      animation-name: wp-dash-move;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+    }
+    .wp-edge-pulse {
+      stroke-dasharray: 28 180;
+      stroke-width: 2.6;
+      opacity: 0.92;
+      animation-name: wp-pulse-travel;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
+    }
+    .wp-edge-label-bg {
+      fill: var(--wp-label-bg);
+      stroke: var(--wp-label-border);
+      stroke-width: 1;
+    }
+    .wp-edge-label-text {
+      font-family: var(--wp-mono);
+      font-size: 10px;
+      font-weight: 500;
+      fill: var(--wp-sub);
+    }
+    .wp-led-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: wp-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+      animation-play-state: running;
+    }
+    .wp-live-dot {
+      animation: wp-breathe 2s ease-in-out infinite;
+      animation-play-state: running;
+    }
+    .wp-watermark {
+      font-family: var(--wp-mono);
+      font-size: 10px;
+      fill: var(--wp-muted);
+      opacity: 0.7;
+    }
+
+    @keyframes wp-dash-move {
+      from { stroke-dashoffset: 28; }
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes wp-pulse-travel {
+      from { stroke-dashoffset: 208; }
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes wp-ping {
+      0% { transform: scale(1); opacity: 0.75; }
+      75%, 100% { transform: scale(2.4); opacity: 0; }
+    }
+    @keyframes wp-breathe {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.38; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .wp-edge-flow, .wp-led-ring, .wp-live-dot {
+        animation: none !important;
+      }
+    }
+  </style>
+  <!-- Background -->
+  <rect x="0.75" y="0.75" width="1606.5" height="408.5" rx="16" fill="var(--wp-bg)" stroke="var(--wp-border)" stroke-width="1.25" />
+  <rect x="1" y="1" width="1606" height="408" rx="16" fill="url(#wp-grid-pattern)" />
+  <!-- Header -->
+  <g class="wp-header">
+    <text x="28" y="38" class="wp-title">Hybrid RAG Retrieval Engine</text>
+    <text x="28" y="57" class="wp-subtitle">Dual-path semantic + lexical search with cross-encoder reranking</text>
+    <g transform="translate(1512, 24)">
+      <rect x="0" y="0" width="68" height="22" rx="11" fill="var(--wp-emerald-soft)" stroke="var(--wp-emerald)" stroke-width="0.9" stroke-opacity="0.5" />
+      <circle cx="14" cy="11" r="3.5" fill="var(--wp-emerald)" class="wp-live-dot" />
+      <text x="24" y="14.5" font-family="var(--wp-mono)" font-size="9.5" font-weight="700" fill="var(--wp-emerald-text)" letter-spacing="0.06em">LIVE</text>
+    </g>
+    <line x1="24" y1="72" x2="1584" y2="72" stroke="var(--wp-border)" stroke-width="1" opacity="0.8" />
+  </g>
+  <!-- Groups -->
+  <g class="wp-group" data-group-id="retrieval">
+    <rect x="680" y="108" width="248" height="258" rx="14" class="wp-group-rect" stroke="var(--wp-cyan)" stroke-opacity="0.42" />
+    <rect x="694" y="98" width="136" height="20" rx="6" fill="var(--wp-bg)" stroke="var(--wp-cyan)" stroke-width="1" stroke-opacity="0.5" />
+    <text x="762" y="111.5" text-anchor="middle" class="wp-group-label" fill="var(--wp-cyan-text)">Hybrid Retrieval</text>
+  </g>
+  <g class="wp-group" data-group-id="synth">
+    <rect x="996" y="172" width="564" height="130" rx="14" class="wp-group-rect" stroke="var(--wp-violet)" stroke-opacity="0.42" />
+    <rect x="1010" y="162" width="85" height="20" rx="6" fill="var(--wp-bg)" stroke="var(--wp-violet)" stroke-width="1" stroke-opacity="0.5" />
+    <text x="1052.5" y="175.5" text-anchor="middle" class="wp-group-label" fill="var(--wp-violet-text)">Synthesis</text>
+  </g>
+  <!-- Edges & Animated Packets -->
+  <g class="wp-edge" data-edge-id="edge-0">
+    <path id="wp-path-0" d="M 274 244 C 326 244, 334 244, 386 244" class="wp-edge-base" marker-end="url(#wp-arrow-cyan)"  />
+    <path d="M 274 244 C 326 244, 334 244, 386 244" fill="none" stroke="var(--wp-cyan)" stroke-width="1.6" opacity="0.42" />
+    <g filter="url(#wp-glow)">
+      <circle r="4.2" fill="var(--wp-cyan)">
+        <animateMotion dur="1.5s" begin="-0.00s" repeatCount="indefinite" path="M 274 244 C 326 244, 334 244, 386 244" />
+      </circle>
+      <circle r="1.9" fill="#ffffff" opacity="0.9">
+        <animateMotion dur="1.5s" begin="-0.00s" repeatCount="indefinite" path="M 274 244 C 326 244, 334 244, 386 244" />
+      </circle>
+    </g>
+    <rect x="296" y="234" width="68" height="20" rx="6" class="wp-edge-label-bg" />
+    <text x="330" y="247.5" text-anchor="middle" class="wp-edge-label-text">question</text>
+  </g>
+  <g class="wp-edge" data-edge-id="edge-1">
+    <path id="wp-path-1" d="M 590 233 C 642 233, 650 180, 702 180" class="wp-edge-base" marker-end="url(#wp-arrow-cyan)"  />
+    <path d="M 590 233 C 642 233, 650 180, 702 180" fill="none" stroke="var(--wp-cyan)" stroke-width="1.6" opacity="0.42" />
+    <g filter="url(#wp-glow)">
+      <circle r="4.2" fill="var(--wp-cyan)">
+        <animateMotion dur="2.5s" begin="-0.22s" repeatCount="indefinite" path="M 590 233 C 642 233, 650 180, 702 180" />
+      </circle>
+      <circle r="1.9" fill="#ffffff" opacity="0.9">
+        <animateMotion dur="2.5s" begin="-0.22s" repeatCount="indefinite" path="M 590 233 C 642 233, 650 180, 702 180" />
+      </circle>
+    </g>
+    <rect x="600" y="197" width="93" height="20" rx="6" class="wp-edge-label-bg" />
+    <text x="646" y="210.5" text-anchor="middle" class="wp-edge-label-text">dense vector</text>
+  </g>
+  <g class="wp-edge" data-edge-id="edge-2">
+    <path id="wp-path-2" d="M 590 255 C 642 255, 650 308, 702 308" class="wp-edge-base" marker-end="url(#wp-arrow-amber)"  />
+    <path d="M 590 255 C 642 255, 650 308, 702 308" class="wp-edge-flow wp-edge-dash" stroke="var(--wp-amber)" style="animation-duration:1.63s" opacity="0.88" />
+    <rect x="596" y="272" width="100" height="20" rx="6" class="wp-edge-label-bg" />
+    <text x="646" y="285.5" text-anchor="middle" class="wp-edge-label-text">sparse tokens</text>
+  </g>
+  <g class="wp-edge" data-edge-id="edge-3">
+    <path id="wp-path-3" d="M 906 180 C 958 180, 966 233, 1018 233" class="wp-edge-base" marker-end="url(#wp-arrow-blue)"  />
+    <path d="M 906 180 C 958 180, 966 233, 1018 233" fill="none" stroke="var(--wp-blue)" stroke-width="1.6" opacity="0.42" />
+    <g filter="url(#wp-glow)">
+      <circle r="4.2" fill="var(--wp-blue)">
+        <animateMotion dur="2.5s" begin="-0.66s" repeatCount="indefinite" path="M 906 180 C 958 180, 966 233, 1018 233" />
+      </circle>
+      <circle r="1.9" fill="#ffffff" opacity="0.9">
+        <animateMotion dur="2.5s" begin="-0.66s" repeatCount="indefinite" path="M 906 180 C 958 180, 966 233, 1018 233" />
+      </circle>
+    </g>
+    <rect x="922" y="197" width="80" height="20" rx="6" class="wp-edge-label-bg" />
+    <text x="962" y="210.5" text-anchor="middle" class="wp-edge-label-text">candidates</text>
+  </g>
+  <g class="wp-edge" data-edge-id="edge-4">
+    <path id="wp-path-4" d="M 906 308 C 958 308, 966 255, 1018 255" class="wp-edge-base" marker-end="url(#wp-arrow-amber)"  />
+    <path d="M 906 308 C 958 308, 966 255, 1018 255" fill="none" stroke="var(--wp-amber)" stroke-width="1.6" opacity="0.42" />
+    <g filter="url(#wp-glow)">
+      <circle r="4.2" fill="var(--wp-amber)">
+        <animateMotion dur="2.5s" begin="-0.00s" repeatCount="indefinite" path="M 906 308 C 958 308, 966 255, 1018 255" />
+      </circle>
+      <circle r="1.9" fill="#ffffff" opacity="0.9">
+        <animateMotion dur="2.5s" begin="-0.00s" repeatCount="indefinite" path="M 906 308 C 958 308, 966 255, 1018 255" />
+      </circle>
+    </g>
+    <rect x="922" y="272" width="80" height="20" rx="6" class="wp-edge-label-bg" />
+    <text x="962" y="285.5" text-anchor="middle" class="wp-edge-label-text">candidates</text>
+  </g>
+  <g class="wp-edge" data-edge-id="edge-5">
+    <path id="wp-path-5" d="M 1222 244 C 1274 244, 1282 244, 1334 244" class="wp-edge-base" marker-end="url(#wp-arrow-violet)"  />
+    <path d="M 1222 244 C 1274 244, 1282 244, 1334 244" fill="none" stroke="var(--wp-violet)" stroke-width="1.6" opacity="0.42" />
+    <g filter="url(#wp-glow)">
+      <circle r="4.2" fill="var(--wp-violet)">
+        <animateMotion dur="2.5s" begin="-0.22s" repeatCount="indefinite" path="M 1222 244 C 1274 244, 1282 244, 1334 244" />
+      </circle>
+      <circle r="1.9" fill="#ffffff" opacity="0.9">
+        <animateMotion dur="2.5s" begin="-0.22s" repeatCount="indefinite" path="M 1222 244 C 1274 244, 1282 244, 1334 244" />
+      </circle>
+    </g>
+    <g filter="url(#wp-glow)">
+      <circle r="4.2" fill="var(--wp-violet)">
+        <animateMotion dur="2.5s" begin="-1.47s" repeatCount="indefinite" path="M 1222 244 C 1274 244, 1282 244, 1334 244" />
+      </circle>
+      <circle r="1.9" fill="#ffffff" opacity="0.9">
+        <animateMotion dur="2.5s" begin="-1.47s" repeatCount="indefinite" path="M 1222 244 C 1274 244, 1282 244, 1334 244" />
+      </circle>
+    </g>
+    <rect x="1225" y="234" width="106" height="20" rx="6" class="wp-edge-label-bg" />
+    <text x="1278" y="247.5" text-anchor="middle" class="wp-edge-label-text">ranked context</text>
+  </g>
+  <!-- Nodes -->
+  <g class="wp-node" data-node-id="user" data-col="0" data-row="0">
+    <rect x="70" y="206" width="204" height="76" rx="12" class="wp-node-card" />
+    <rect x="70" y="218" width="3.5" height="52" rx="1.75" fill="var(--wp-cyan)" />
+    <rect x="84" y="223" width="40" height="40" rx="10" fill="var(--wp-cyan-soft)" stroke="var(--wp-cyan)" stroke-width="1" stroke-opacity="0.38" />
+    <g transform="translate(92, 231)" fill="none" stroke="var(--wp-cyan)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>
+    </g>
+    <text x="134" y="240" class="wp-node-title">User Query</text>
+    <text x="134" y="258" class="wp-node-sub">Web / API</text>
+    
+    
+    <circle cx="260" cy="268" r="3.2" fill="var(--wp-cyan)" opacity="0.35" class="wp-led-ring" />
+    <circle cx="260" cy="268" r="3.2" fill="var(--wp-cyan)" filter="url(#wp-glow)" />
+  </g>
+  <g class="wp-node" data-node-id="embed" data-col="1" data-row="0">
+    <rect x="386" y="206" width="204" height="76" rx="12" class="wp-node-card" />
+    <rect x="386" y="218" width="3.5" height="52" rx="1.75" fill="var(--wp-blue)" />
+    <rect x="400" y="223" width="40" height="40" rx="10" fill="var(--wp-blue-soft)" stroke="var(--wp-blue)" stroke-width="1" stroke-opacity="0.38" />
+    <g transform="translate(408, 231)" fill="none" stroke="var(--wp-blue)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="2" x2="9" y2="6"/><line x1="15" y1="2" x2="15" y2="6"/><line x1="9" y1="18" x2="9" y2="22"/><line x1="15" y1="18" x2="15" y2="22"/><line x1="2" y1="9" x2="6" y2="9"/><line x1="2" y1="15" x2="6" y2="15"/><line x1="18" y1="9" x2="22" y2="9"/><line x1="18" y1="15" x2="22" y2="15"/>
+    </g>
+    <text x="450" y="240" class="wp-node-title">Embedder</text>
+    <text x="450" y="258" class="wp-node-sub">1536-dim</text>
+    
+    
+  </g>
+  <g class="wp-node" data-node-id="vec" data-col="2" data-row="0">
+    <rect x="702" y="142" width="204" height="76" rx="12" class="wp-node-card" />
+    <rect x="702" y="154" width="3.5" height="52" rx="1.75" fill="var(--wp-cyan)" />
+    <rect x="716" y="159" width="40" height="40" rx="10" fill="var(--wp-cyan-soft)" stroke="var(--wp-cyan)" stroke-width="1" stroke-opacity="0.38" />
+    <g transform="translate(724, 167)" fill="none" stroke="var(--wp-cyan)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6"/><path d="M4 12v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/>
+    </g>
+    <text x="766" y="176" class="wp-node-title">Qdrant Vector</text>
+    <text x="766" y="194" class="wp-node-sub">Cosine Top-20</text>
+    
+    
+  </g>
+  <g class="wp-node" data-node-id="bm25" data-col="2" data-row="1">
+    <rect x="702" y="270" width="204" height="76" rx="12" class="wp-node-card" />
+    <rect x="702" y="282" width="3.5" height="52" rx="1.75" fill="var(--wp-amber)" />
+    <rect x="716" y="287" width="40" height="40" rx="10" fill="var(--wp-amber-soft)" stroke="var(--wp-amber)" stroke-width="1" stroke-opacity="0.38" />
+    <g transform="translate(724, 295)" fill="none" stroke="var(--wp-amber)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="21" y2="21"/>
+    </g>
+    <text x="766" y="304" class="wp-node-title">BM25 Index</text>
+    <text x="766" y="322" class="wp-node-sub">Exact Keywords</text>
+    
+    
+  </g>
+  <g class="wp-node" data-node-id="rerank" data-col="3" data-row="0">
+    <rect x="1018" y="206" width="204" height="76" rx="12" class="wp-node-card" />
+    <rect x="1018" y="218" width="3.5" height="52" rx="1.75" fill="var(--wp-violet)" />
+    <rect x="1032" y="223" width="40" height="40" rx="10" fill="var(--wp-violet-soft)" stroke="var(--wp-violet)" stroke-width="1" stroke-opacity="0.38" />
+    <g transform="translate(1040, 231)" fill="none" stroke="var(--wp-violet)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="12 3 2 8 12 13 22 8 12 3"/><polyline points="2 13 12 18 22 13"/><polyline points="2 17 12 22 22 17"/>
+    </g>
+    <text x="1082" y="240" class="wp-node-title">Reranker</text>
+    <text x="1082" y="258" class="wp-node-sub">Cross-Encoder</text>
+    
+    <rect x="1165" y="197" width="45" height="18" rx="6" fill="var(--wp-bg)" stroke="var(--wp-violet)" stroke-width="0.9" stroke-opacity="0.6" />
+    <text x="1187.5" y="209.2" text-anchor="middle" class="wp-node-badge-text" fill="var(--wp-violet-text)">Top-5</text>
+    
+  </g>
+  <g class="wp-node" data-node-id="llm" data-col="4" data-row="0">
+    <rect x="1334" y="206" width="204" height="76" rx="12" class="wp-node-card" />
+    <rect x="1334" y="218" width="3.5" height="52" rx="1.75" fill="var(--wp-emerald)" />
+    <rect x="1348" y="223" width="40" height="40" rx="10" fill="var(--wp-emerald-soft)" stroke="var(--wp-emerald)" stroke-width="1" stroke-opacity="0.38" />
+    <g transform="translate(1356, 231)" fill="none" stroke="var(--wp-emerald)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.7L12 16l-1.8-4.8L5.5 9.5l4.7-1.7L12 3z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"/>
+    </g>
+    <text x="1398" y="240" class="wp-node-title">LLM Answer</text>
+    <text x="1398" y="258" class="wp-node-sub">Grounded Citations</text>
+    
+    
+    <circle cx="1524" cy="268" r="3.2" fill="var(--wp-emerald)" opacity="0.35" class="wp-led-ring" />
+    <circle cx="1524" cy="268" r="3.2" fill="var(--wp-emerald)" filter="url(#wp-glow)" />
+  </g>
+<text x="1590" y="396" text-anchor="end" class="wp-watermark">wirepulse</text>
+</svg>

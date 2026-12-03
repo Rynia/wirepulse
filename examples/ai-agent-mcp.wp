@@ -1,0 +1,22 @@
+title: AI Coding Agent & MCP Runtime
+subtitle: Pure zero-JS animated SVG — auto-adapts to GitHub Light & Dark mode
+theme: auto
+direction: LR
+speed: normal
+
+group client "Developer" color=cyan
+group runtime "Agent Harness" color=violet
+group tools "MCP Servers" color=emerald
+
+node ide "IDE / Terminal" sub="Claude Code · Cursor" icon=terminal color=cyan group=client pulse=true
+node agent "Agent Loop" sub="200k Context" icon=sparkles color=violet badge="LLM" group=runtime pulse=true
+node router "MCP Router" sub="JSON-RPC 2.0" icon=cpu color=blue group=runtime
+node repo "Codebase" sub="AST + Git Diffs" icon=git color=emerald group=tools
+node vec "Vector Index" sub="pgvector" icon=database color=amber group=tools
+node web "Web Grounding" sub="Live Docs" icon=globe color=rose group=tools
+
+ide -> agent "prompt" flow=packet color=cyan speed=fast
+agent <-> router "tools/call" flow=packet color=violet packets=2
+router <-> repo "read / edit" flow=dash color=emerald
+router -> vec "semantic search" flow=packet color=amber
+router -> web "fetch url" flow=pulse color=rose

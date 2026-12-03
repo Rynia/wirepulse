@@ -1,0 +1,24 @@
+title: High-Throughput Order Architecture
+subtitle: Edge gateway, read-through Redis cache, PostgreSQL, and async Kafka workers
+theme: midnight
+direction: LR
+speed: normal
+
+group edge "Edge" color=cyan
+group core "API Tier" color=violet
+group async "Storage & Events" color=emerald
+
+node web "Web & Mobile" sub="Next.js · iOS" icon=browser color=cyan group=edge pulse=true
+node gw "API Gateway" sub="Rate Limit + Auth" icon=shield color=violet badge="p99 4ms" group=core pulse=true
+node svc "Order Service" sub="Node.js · 6 pods" icon=server color=blue group=core
+node redis "Redis Cluster" sub="Hot Read Cache" icon=bolt color=amber badge="96% hit" group=async
+node pg "PostgreSQL" sub="Primary + Replicas" icon=database color=emerald group=async
+node kafka "Kafka Bus" sub="orders.created" icon=queue color=rose group=async
+node worker "Billing Worker" sub="Stripe + Webhooks" icon=lambda color=orange
+
+web -> gw "HTTPS / TLS" flow=packet color=cyan speed=fast packets=2
+gw -> svc "gRPC" flow=packet color=violet
+svc <-> redis "cache lookup" flow=dash color=amber speed=fast
+svc -> pg "ACID write" flow=packet color=emerald
+svc -> kafka "publish event" flow=packet color=rose packets=2
+kafka -> worker "consume" flow=pulse color=orange

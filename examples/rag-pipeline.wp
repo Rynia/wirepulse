@@ -1,0 +1,22 @@
+title: Hybrid RAG Retrieval Engine
+subtitle: Dual-path semantic + lexical search with cross-encoder reranking
+theme: blueprint
+direction: LR
+speed: normal
+
+group retrieval "Hybrid Retrieval" color=cyan
+group synth "Synthesis" color=violet
+
+node user "User Query" sub="Web / API" icon=user color=cyan pulse=true
+node embed "Embedder" sub="1536-dim" icon=cpu color=blue
+node vec "Qdrant Vector" sub="Cosine Top-20" icon=database color=cyan group=retrieval
+node bm25 "BM25 Index" sub="Exact Keywords" icon=search color=amber group=retrieval
+node rerank "Reranker" sub="Cross-Encoder" icon=layers color=violet badge="Top-5" group=synth
+node llm "LLM Answer" sub="Grounded Citations" icon=sparkles color=emerald group=synth pulse=true
+
+user -> embed "question" flow=packet color=cyan speed=fast
+embed -> vec "dense vector" flow=packet color=cyan
+embed -> bm25 "sparse tokens" flow=dash color=amber
+vec -> rerank "candidates" flow=packet color=blue
+bm25 -> rerank "candidates" flow=packet color=amber
+rerank -> llm "ranked context" flow=packet color=violet packets=2
