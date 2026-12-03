@@ -2,6 +2,7 @@
 
 > **Pure zero-JS animated architecture SVGs from a human-friendly DSL or local Visual Studio — built natively for GitHub `README.md`.**
 
+[![npm version](https://img.shields.io/npm/v/wirepulse.svg)](https://www.npmjs.com/package/wirepulse)
 [![CI](https://github.com/Rynia/wirepulse/actions/workflows/ci.yml/badge.svg)](https://github.com/Rynia/wirepulse/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org)
