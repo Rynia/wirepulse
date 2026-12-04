@@ -139,6 +139,29 @@ describe("renderSvg & validateSvg", () => {
     }
   });
 
+  for (const { theme, background, foreground } of [
+    { theme: "catppuccin", background: "#1e1e2e", foreground: "#cdd6f4" },
+    { theme: "nord", background: "#2e3440", foreground: "#eceff4" },
+  ]) {
+    it(`compiles a GitHub-CSP-safe diagram with the ${theme} palette`, () => {
+      const source = `
+theme: ${theme}
+node a "Client"
+node b "Server"
+a -> b
+`;
+      const { spec, errors } = parseDiagram(source);
+      assert.deepEqual(errors, []);
+      assert.equal(spec.theme, theme);
+
+      const { svg, validation } = compileDiagram(source);
+      assert.ok(svg.includes(`--wp-bg: ${background};`));
+      assert.ok(svg.includes(`--wp-text: ${foreground};`));
+      assert.ok(svg.includes("color-scheme: dark;"));
+      assert.equal(validation.githubSafe, true);
+    });
+  }
+
   it("embeds dark-mode media query for theme: auto and escapes XML special chars", () => {
     const { spec } = parseDiagram(`
 title: Auth <OAuth2> & "PKCE"

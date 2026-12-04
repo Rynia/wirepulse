@@ -4,7 +4,9 @@ export type ThemeName =
   | "paper"
   | "blueprint"
   | "linear"
-  | "terminal";
+  | "terminal"
+  | "catppuccin"
+  | "nord";
 
 export type AccentColor =
   | "cyan"
