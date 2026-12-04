@@ -131,7 +131,7 @@ npx wirepulse watch architecture.wp -o docs/architecture.svg
 ```yaml
 title: AI Coding Agent & MCP Runtime
 subtitle: Pure zero-JS animated SVG — auto-adapts to GitHub Light & Dark mode
-theme: auto          # auto | midnight | linear | blueprint | terminal | paper
+theme: auto          # auto | midnight | linear | blueprint | terminal | paper | catppuccin | nord
 direction: LR        # LR | TB
 speed: normal        # slow | normal | fast
 
@@ -152,6 +152,8 @@ router <-> repo "read / edit" flow=dash color=emerald
 router -> vec "semantic search" flow=packet color=amber
 router -> web "fetch url" flow=pulse color=rose
 ```
+
+The `catppuccin` and `nord` dark presets use colors from [Catppuccin Mocha](https://catppuccin.com/palette/#mocha) and [Nord](https://www.nordtheme.com/docs/colors-and-palettes/).
 
 ### Layout, Styling & Animation Reference
 
