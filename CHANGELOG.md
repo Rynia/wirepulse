@@ -2,6 +2,11 @@
 
 All notable changes to `wirepulse` will be documented in this file.
 
+## [0.3.0] - 2026-12-04
+
+### Added
+- **Auto-Generate Architecture from Any GitHub Repo or Local Folder (`⚡ From GitHub Repo` & `wirepulse repo`):** Analyzes file structure and manifests (`package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `docker-compose.yml`, `Dockerfile`, `.github/workflows`) to automatically generate an editable animated `wirepulse` architecture SVG in seconds — works 100% client-side in the GitHub Pages Web Studio and locally via `npx wirepulse repo .`.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added

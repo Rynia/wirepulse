@@ -17,6 +17,7 @@ const browserModules = [
   "mermaid.js",
   "parser.js",
   "renderer.js",
+  "repo-analyzer.js",
   "templates.js",
   "themes.js",
   "types.js",

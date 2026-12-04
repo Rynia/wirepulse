@@ -3,7 +3,14 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { compileDiagram, convertMermaidToWirepulse, VERSION } from "./index.js";
+import {
+  analyzeGitHubRepo,
+  compileDiagram,
+  convertMermaidToWirepulse,
+  generateWirepulseFromSnapshot,
+  parseGitHubRepoRef,
+  VERSION,
+} from "./index.js";
 import { startStudioServer } from "./studio.js";
 import { getTemplateById, TEMPLATES } from "./templates.js";
 import { THEME_NAMES } from "./themes.js";
@@ -23,6 +30,7 @@ ${fmt("1", "USAGE")}
 
 ${fmt("1", "COMMANDS")}
   build <file>      Compile a .wp, .mmd (Mermaid), or .json diagram into an animated .svg
+  repo <target>     Auto-generate an animated SVG from a local folder (.) or GitHub repo (owner/repo)
   import <mmd>      Convert a Mermaid flowchart (.mmd) into an animated .wp diagram
   watch <file>      Watch a diagram file and rebuild automatically on save
   studio            Launch the local interactive Visual Studio in your browser
@@ -242,6 +250,80 @@ async function main(): Promise<void> {
       console.log(`  ${fmt(color, issue.severity.toUpperCase())} [${issue.code}] ${issue.message}`);
     }
     if (!res.githubSafe) process.exit(1);
+    return;
+  }
+
+  if (cmd === "repo") {
+    const target = positionals[1] || ".";
+    let wpSource = "";
+    let label = target;
+
+    const ghRef = parseGitHubRepoRef(target);
+    if (ghRef) {
+      console.log(`${fmt("36", "Analyzing GitHub repo")} ${ghRef.owner}/${ghRef.repo}…`);
+      const res = await analyzeGitHubRepo(target);
+      wpSource = res.source;
+      label = res.repoFullName;
+    } else {
+      const dirPath = path.resolve(target);
+      if (!fs.existsSync(dirPath) || !fs.statSync(dirPath).isDirectory()) {
+        console.error(`${fmt("31", "Error:")} Directory not found and not a valid owner/repo: ${target}`);
+        process.exit(1);
+      }
+      const skip = new Set(["node_modules", ".git", "dist", "dist-test", "build", ".next", "coverage", "__pycache__", "target"]);
+      const files: string[] = [];
+      const walk = (cur: string, relBase: string, depth: number) => {
+        if (depth > 4 || files.length >= 400) return;
+        for (const ent of fs.readdirSync(cur, { withFileTypes: true })) {
+          if (skip.has(ent.name)) continue;
+          const rel = relBase ? `${relBase}/${ent.name}` : ent.name;
+          if (ent.isDirectory()) walk(path.join(cur, ent.name), rel, depth + 1);
+          else files.push(rel);
+        }
+      };
+      walk(dirPath, "", 0);
+
+      const readOpt = (name: string): string | undefined => {
+        const p = path.join(dirPath, name);
+        return fs.existsSync(p) && fs.statSync(p).isFile() ? fs.readFileSync(p, "utf8") : undefined;
+      };
+      const pkgRaw = readOpt("package.json");
+      let packageJson;
+      if (pkgRaw) {
+        try { packageJson = JSON.parse(pkgRaw); } catch {}
+      }
+      wpSource = generateWirepulseFromSnapshot({
+        name: packageJson?.name || path.basename(dirPath),
+        description: packageJson?.description,
+        files,
+        packageJson,
+        requirementsText: readOpt("requirements.txt") || readOpt("pyproject.toml"),
+        goModText: readOpt("go.mod"),
+        cargoTomlText: readOpt("Cargo.toml"),
+        dockerComposeText: readOpt("docker-compose.yml") || readOpt("compose.yml"),
+      });
+      label = path.basename(dirPath);
+    }
+
+    const outTarget = path.resolve(values.out || "architecture.svg");
+    const outDir = path.dirname(outTarget);
+    if (outDir && !fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
+
+    if (outTarget.toLowerCase().endsWith(".wp")) {
+      fs.writeFileSync(outTarget, wpSource, "utf8");
+      console.log(`${fmt("32", "✔")} Generated ${fmt("36", outTarget)} from ${label}`);
+    } else {
+      const compiled = compileDiagram(wpSource, {
+        theme: themeOverride,
+        speedMultiplier: speedMul,
+        showGrid,
+        includeWatermark,
+      });
+      fs.writeFileSync(outTarget, compiled.svg, "utf8");
+      console.log(
+        `${fmt("32", "✔")} Generated ${fmt("36", outTarget)} from ${label} (${(compiled.validation.bytes / 1024).toFixed(1)} KB · ${fmt("32", "GitHub CSP Safe")})`
+      );
+    }
     return;
   }
 

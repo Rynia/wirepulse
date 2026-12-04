@@ -7,9 +7,11 @@ import { describe, it } from "node:test";
 import {
   compileDiagram,
   convertMermaidToWirepulse,
+  generateWirepulseFromSnapshot,
   isMermaidSource,
   layoutDiagram,
   parseDiagram,
+  parseGitHubRepoRef,
   renderSvg,
   startStudioServer,
   TEMPLATES,
@@ -248,6 +250,45 @@ flowchart LR
   });
 });
 
+describe("Repo analyzer", () => {
+  it("parses owner/repo and full GitHub URLs accurately", () => {
+    assert.deepEqual(parseGitHubRepoRef("Rynia/wirepulse"), { owner: "Rynia", repo: "wirepulse" });
+    assert.deepEqual(parseGitHubRepoRef("https://github.com/Rynia/wirepulse.git"), {
+      owner: "Rynia",
+      repo: "wirepulse",
+    });
+    assert.equal(parseGitHubRepoRef("not-a-repo"), null);
+  });
+
+  it("generates a GitHub-CSP-safe animated architecture SVG from a repo snapshot", () => {
+    const wp = generateWirepulseFromSnapshot({
+      name: "acme-saas",
+      description: "Fullstack AI SaaS platform",
+      files: [".github/workflows/ci.yml", "Dockerfile", "src/index.ts"],
+      packageJson: {
+        name: "acme-saas",
+        dependencies: {
+          next: "^15.0.0",
+          express: "^5.0.0",
+          "@anthropic-ai/sdk": "^0.30.0",
+          prisma: "^6.0.0",
+          redis: "^4.7.0",
+        },
+      },
+    });
+
+    assert.ok(wp.includes("Next.js App"));
+    assert.ok(wp.includes("Express API"));
+    assert.ok(wp.includes("AI / LLM Engine"));
+    assert.ok(wp.includes("PostgreSQL"));
+    assert.ok(wp.includes("Redis Cache"));
+
+    const compiled = compileDiagram(wp);
+    assert.equal(compiled.errors.length, 0);
+    assert.equal(compiled.validation.githubSafe, true);
+  });
+});
+
 describe("CLI end-to-end", () => {
   it("runs init, import, build, build --light-dark, and validate successfully", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wirepulse-cli-"));
@@ -284,6 +325,13 @@ describe("CLI end-to-end", () => {
       });
       assert.ok(fs.existsSync(path.join(tmpDir, "arch-light.svg")));
       assert.ok(fs.existsSync(path.join(tmpDir, "arch-dark.svg")));
+
+      const repoSvg = path.join(tmpDir, "self-repo.svg");
+      execFileSync(process.execPath, [cliPath, "repo", process.cwd(), "-o", repoSvg], {
+        stdio: "pipe",
+      });
+      assert.ok(fs.existsSync(repoSvg));
+      assert.equal(validateSvg(fs.readFileSync(repoSvg, "utf8")).githubSafe, true);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

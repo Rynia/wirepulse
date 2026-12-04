@@ -37,6 +37,22 @@ Existing animated diagram tools rely on **JavaScript (GSAP / React)** — which 
 
 ---
 
+## ⚡ Generate an Animated Architecture SVG From ANY GitHub Repo in 3 Seconds
+
+Don't even write DSL by hand — paste any public GitHub repo URL into the [**Live Studio**](https://rynia.github.io/wirepulse/) (`⚡ From GitHub Repo`), or scan your local project right from the terminal:
+
+```bash
+# Scan your current local project -> instant animated README SVG
+npx wirepulse repo . -o docs/architecture.svg
+
+# Or analyze any public GitHub repo
+npx wirepulse repo Rynia/wirepulse -o docs/architecture.svg
+```
+
+`wirepulse` automatically detects frontend frameworks, API servers, AI/LLM SDKs, databases (PostgreSQL, Supabase, SQLite, MongoDB), Redis, Kafka/queues, Docker, and CI pipelines — wiring them into a clean, editable animated SVG!
+
+---
+
 ## ✨ Already Have a Mermaid Diagram? Upgrade It in 1 Command
 
 Paste any existing Mermaid `flowchart` into the [**Live Web Studio**](https://rynia.github.io/wirepulse/) (`✨ Import Mermaid`) — or convert it right from your terminal:

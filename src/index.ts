@@ -4,7 +4,7 @@ import { renderSvg } from "./renderer.js";
 import type { ParseError, RenderOptions, ValidationResult } from "./types.js";
 import { validateSvg } from "./validator.js";
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.3.0";
 
 export interface CompileResult {
   svg: string;
@@ -34,6 +34,11 @@ export { ICONS, ICON_NAMES, getIconMarkup } from "./icons.js";
 export { THEMES, THEME_NAMES, ACCENTS, ACCENT_NAMES, buildThemeCss } from "./themes.js";
 export { parseDiagram, updateNodeGridInSource } from "./parser.js";
 export { convertMermaidToWirepulse, isMermaidSource } from "./mermaid.js";
+export {
+  analyzeGitHubRepo,
+  generateWirepulseFromSnapshot,
+  parseGitHubRepoRef,
+} from "./repo-analyzer.js";
 export { layoutDiagram } from "./layout.js";
 export { renderSvg } from "./renderer.js";
 export { validateSvg } from "./validator.js";

@@ -3,6 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import { convertMermaidToWirepulse } from "./mermaid.js";
 import { parseDiagram, updateNodeGridInSource } from "./parser.js";
+import { analyzeGitHubRepo } from "./repo-analyzer.js";
 import { renderSvg } from "./renderer.js";
 import { buildStudioHtml } from "./studio-html.js";
 import { TEMPLATES } from "./templates.js";
@@ -157,6 +158,22 @@ export function startStudioServer(opts: StudioServerOptions): Promise<RunningStu
         const converted = convertMermaidToWirepulse(mermaid);
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ source: converted }));
+      } catch (err) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({ error: err instanceof Error ? err.message : String(err) })
+        );
+      }
+      return;
+    }
+
+    if (req.method === "POST" && reqUrl.pathname === "/api/analyze-repo") {
+      try {
+        const body = await readJsonBody(req);
+        const repo = typeof body.repo === "string" ? body.repo : "";
+        const result = await analyzeGitHubRepo(repo);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(result));
       } catch (err) {
         res.writeHead(400, { "Content-Type": "application/json" });
         res.end(

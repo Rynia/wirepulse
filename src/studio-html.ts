@@ -86,6 +86,9 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     }
     async function apiImportMermaid(mermaidText) {
       return { source: WP.convertMermaidToWirepulse(mermaidText) };
+    }
+    async function apiAnalyzeRepo(repoInput) {
+      return await WP.analyzeGitHubRepo(repoInput);
     }`
       : `async function apiRender(payload) {
       const res = await fetch('/api/render', {
@@ -110,6 +113,16 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         body: JSON.stringify({ mermaid: mermaidText }),
       });
       return await res.json();
+    }
+    async function apiAnalyzeRepo(repoInput) {
+      const res = await fetch('/api/analyze-repo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repo: repoInput }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to analyze repository');
+      return data;
     }`;
 
   return `<!DOCTYPE html>
@@ -239,6 +252,35 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       background: rgba(167, 139, 250, 0.25);
       border-color: var(--violet);
     }
+    button.repo-btn {
+      background: var(--accent-soft);
+      border-color: rgba(34, 211, 238, 0.45);
+      color: #a5f3fc;
+      font-weight: 600;
+    }
+    button.repo-btn:hover {
+      background: rgba(34, 211, 238, 0.24);
+      border-color: var(--accent);
+    }
+    input.repo-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b0f1a;
+      color: #f8fafc;
+      font-family: var(--mono);
+      font-size: 13px;
+      outline: none;
+    }
+    input.repo-input:focus { border-color: var(--accent); }
+    .repo-error {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--rose);
+      display: none;
+    }
+    .repo-error.visible { display: block; }
     a.star-btn {
       background: rgba(251, 191, 36, 0.12);
       border-color: rgba(251, 191, 36, 0.4);
@@ -533,6 +575,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
 
       <div class="toolbar-group">
         <select id="template-select" title="Load a starter architecture template"></select>
+        <button id="btn-from-repo" class="repo-btn" title="Paste any public GitHub repo URL to auto-generate its animated SVG">⚡ From GitHub Repo</button>
         <button id="btn-import-mermaid" class="mermaid-btn" title="Paste a static Mermaid flowchart and animate it instantly">✨ Import Mermaid</button>
         <select id="theme-select" title="Override diagram theme"></select>
         <button id="btn-play" title="Pause or resume SVG animations">⏸ Pause</button>
@@ -614,6 +657,25 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     </footer>
   </div>
 
+  <!-- From GitHub Repo Modal -->
+  <div id="repo-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Generate Architecture from GitHub Repository">
+    <div class="modal-box">
+      <h2>⚡ Generate Animated SVG from Any GitHub Repo</h2>
+      <p>Paste any public GitHub repository URL or <code>owner/repo</code>. wirepulse inspects its structure and manifests (<code>package.json</code>, <code>Dockerfile</code>, <code>requirements.txt</code>, etc.) right in your browser—zero backend, zero auth.</p>
+      <input id="repo-input" class="repo-input" type="text" placeholder="e.g. Rynia/wirepulse or https://github.com/expressjs/express" value="Rynia/wirepulse" />
+      <div class="quick-bar">
+        <button type="button" class="quick-btn repo-sample" data-repo="Rynia/wirepulse">Rynia/wirepulse</button>
+        <button type="button" class="quick-btn repo-sample" data-repo="Rynia/KALANLA">Rynia/KALANLA</button>
+        <button type="button" class="quick-btn repo-sample" data-repo="expressjs/express">expressjs/express</button>
+      </div>
+      <div id="repo-error" class="repo-error"></div>
+      <div class="modal-actions">
+        <button id="btn-repo-cancel">Cancel</button>
+        <button id="btn-repo-generate" class="primary">Generate Animated SVG</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Mermaid Import Modal -->
   <div id="mermaid-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Import Mermaid Flowchart">
     <div class="modal-box">
@@ -653,6 +715,10 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     const btnGhLight = document.getElementById('btn-gh-light');
     const mermaidModal = document.getElementById('mermaid-modal');
     const mermaidInput = document.getElementById('mermaid-input');
+    const repoModal = document.getElementById('repo-modal');
+    const repoInput = document.getElementById('repo-input');
+    const repoError = document.getElementById('repo-error');
+    const btnRepoGenerate = document.getElementById('btn-repo-generate');
 
     let currentSvg = '';
     let isPaused = false;
@@ -837,6 +903,50 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         showToast('Loaded template: ' + tpl.name);
       }
       templateSelect.value = '';
+    });
+
+    // From GitHub Repo modal
+    document.getElementById('btn-from-repo').onclick = () => {
+      repoError.classList.remove('visible');
+      repoModal.classList.add('open');
+      repoInput.focus();
+      repoInput.select();
+    };
+    document.getElementById('btn-repo-cancel').onclick = () => {
+      repoModal.classList.remove('open');
+    };
+    repoModal.addEventListener('click', (e) => {
+      if (e.target === repoModal) repoModal.classList.remove('open');
+    });
+    document.querySelectorAll('.repo-sample').forEach((btn) => {
+      btn.onclick = () => { repoInput.value = btn.getAttribute('data-repo'); };
+    });
+    async function runRepoGenerate() {
+      const val = repoInput.value.trim();
+      if (!val) return;
+      repoError.classList.remove('visible');
+      btnRepoGenerate.disabled = true;
+      btnRepoGenerate.textContent = 'Analyzing repo…';
+      try {
+        const res = await apiAnalyzeRepo(val);
+        if (res && res.source) {
+          editor.value = res.source;
+          themeSelect.value = '';
+          repoModal.classList.remove('open');
+          await renderNow();
+          showToast('Generated architecture for ' + (res.repoFullName || val) + '!');
+        }
+      } catch (err) {
+        repoError.textContent = err instanceof Error ? err.message : String(err);
+        repoError.classList.add('visible');
+      } finally {
+        btnRepoGenerate.disabled = false;
+        btnRepoGenerate.textContent = 'Generate Animated SVG';
+      }
+    }
+    btnRepoGenerate.onclick = runRepoGenerate;
+    repoInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); runRepoGenerate(); }
     });
 
     // Mermaid import modal

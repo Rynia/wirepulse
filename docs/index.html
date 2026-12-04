@@ -125,6 +125,35 @@
       background: rgba(167, 139, 250, 0.25);
       border-color: var(--violet);
     }
+    button.repo-btn {
+      background: var(--accent-soft);
+      border-color: rgba(34, 211, 238, 0.45);
+      color: #a5f3fc;
+      font-weight: 600;
+    }
+    button.repo-btn:hover {
+      background: rgba(34, 211, 238, 0.24);
+      border-color: var(--accent);
+    }
+    input.repo-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b0f1a;
+      color: #f8fafc;
+      font-family: var(--mono);
+      font-size: 13px;
+      outline: none;
+    }
+    input.repo-input:focus { border-color: var(--accent); }
+    .repo-error {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--rose);
+      display: none;
+    }
+    .repo-error.visible { display: block; }
     a.star-btn {
       background: rgba(251, 191, 36, 0.12);
       border-color: rgba(251, 191, 36, 0.4);
@@ -419,6 +448,7 @@
 
       <div class="toolbar-group">
         <select id="template-select" title="Load a starter architecture template"></select>
+        <button id="btn-from-repo" class="repo-btn" title="Paste any public GitHub repo URL to auto-generate its animated SVG">⚡ From GitHub Repo</button>
         <button id="btn-import-mermaid" class="mermaid-btn" title="Paste a static Mermaid flowchart and animate it instantly">✨ Import Mermaid</button>
         <select id="theme-select" title="Override diagram theme"></select>
         <button id="btn-play" title="Pause or resume SVG animations">⏸ Pause</button>
@@ -500,6 +530,25 @@
     </footer>
   </div>
 
+  <!-- From GitHub Repo Modal -->
+  <div id="repo-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Generate Architecture from GitHub Repository">
+    <div class="modal-box">
+      <h2>⚡ Generate Animated SVG from Any GitHub Repo</h2>
+      <p>Paste any public GitHub repository URL or <code>owner/repo</code>. wirepulse inspects its structure and manifests (<code>package.json</code>, <code>Dockerfile</code>, <code>requirements.txt</code>, etc.) right in your browser—zero backend, zero auth.</p>
+      <input id="repo-input" class="repo-input" type="text" placeholder="e.g. Rynia/wirepulse or https://github.com/expressjs/express" value="Rynia/wirepulse" />
+      <div class="quick-bar">
+        <button type="button" class="quick-btn repo-sample" data-repo="Rynia/wirepulse">Rynia/wirepulse</button>
+        <button type="button" class="quick-btn repo-sample" data-repo="Rynia/KALANLA">Rynia/KALANLA</button>
+        <button type="button" class="quick-btn repo-sample" data-repo="expressjs/express">expressjs/express</button>
+      </div>
+      <div id="repo-error" class="repo-error"></div>
+      <div class="modal-actions">
+        <button id="btn-repo-cancel">Cancel</button>
+        <button id="btn-repo-generate" class="primary">Generate Animated SVG</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Mermaid Import Modal -->
   <div id="mermaid-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Import Mermaid Flowchart">
     <div class="modal-box">
@@ -516,7 +565,7 @@
   <div id="toast" class="toast"></div>
 
   <script type="module">
-    const BOOT = {"mode":"static","initialSource":"title: AI Coding Agent & MCP Runtime\nsubtitle: Pure zero-JS animated SVG — auto-adapts to GitHub Light & Dark mode\ntheme: auto\ndirection: LR\nspeed: normal\n\ngroup client \"Developer\" color=cyan\ngroup runtime \"Agent Harness\" color=violet\ngroup tools \"MCP Servers\" color=emerald\n\nnode ide \"IDE / Terminal\" sub=\"Claude Code · Cursor\" icon=terminal color=cyan group=client pulse=true\nnode agent \"Agent Loop\" sub=\"200k Context\" icon=sparkles color=violet badge=\"LLM\" group=runtime pulse=true\nnode router \"MCP Router\" sub=\"JSON-RPC 2.0\" icon=cpu color=blue group=runtime\nnode repo \"Codebase\" sub=\"AST + Git Diffs\" icon=git color=emerald group=tools\nnode vec \"Vector Index\" sub=\"pgvector\" icon=database color=amber group=tools\nnode web \"Web Grounding\" sub=\"Live Docs\" icon=globe color=rose group=tools\n\nide -\u003e agent \"prompt\" flow=packet color=cyan speed=fast\nagent \u003c-\u003e router \"tools/call\" flow=packet color=violet packets=2\nrouter \u003c-\u003e repo \"read / edit\" flow=dash color=emerald\nrouter -\u003e vec \"semantic search\" flow=packet color=amber\nrouter -\u003e web \"fetch url\" flow=pulse color=rose\n","fileName":null,"canSaveToDisk":false,"version":"0.2.0","templates":[{"id":"ai-agent-mcp","name":"AI Coding Agent + MCP","description":"Autonomous coding agent routing JSON-RPC tool calls across Git, Vector DB, and Web Search","source":"title: AI Coding Agent & MCP Runtime\nsubtitle: Pure zero-JS animated SVG — auto-adapts to GitHub Light & Dark mode\ntheme: auto\ndirection: LR\nspeed: normal\n\ngroup client \"Developer\" color=cyan\ngroup runtime \"Agent Harness\" color=violet\ngroup tools \"MCP Servers\" color=emerald\n\nnode ide \"IDE / Terminal\" sub=\"Claude Code · Cursor\" icon=terminal color=cyan group=client pulse=true\nnode agent \"Agent Loop\" sub=\"200k Context\" icon=sparkles color=violet badge=\"LLM\" group=runtime pulse=true\nnode router \"MCP Router\" sub=\"JSON-RPC 2.0\" icon=cpu color=blue group=runtime\nnode repo \"Codebase\" sub=\"AST + Git Diffs\" icon=git color=emerald group=tools\nnode vec \"Vector Index\" sub=\"pgvector\" icon=database color=amber group=tools\nnode web \"Web Grounding\" sub=\"Live Docs\" icon=globe color=rose group=tools\n\nide -\u003e agent \"prompt\" flow=packet color=cyan speed=fast\nagent \u003c-\u003e router \"tools/call\" flow=packet color=violet packets=2\nrouter \u003c-\u003e repo \"read / edit\" flow=dash color=emerald\nrouter -\u003e vec \"semantic search\" flow=packet color=amber\nrouter -\u003e web \"fetch url\" flow=pulse color=rose\n"},{"id":"microservices-kafka","name":"Microservices + Kafka","description":"High-throughput API gateway with Redis cache, PostgreSQL primary, and Kafka event consumers","source":"title: High-Throughput Order Architecture\nsubtitle: Edge gateway, read-through Redis cache, PostgreSQL, and async Kafka workers\ntheme: midnight\ndirection: LR\nspeed: normal\n\ngroup edge \"Edge\" color=cyan\ngroup core \"API Tier\" color=violet\ngroup async \"Storage & Events\" color=emerald\n\nnode web \"Web & Mobile\" sub=\"Next.js · iOS\" icon=browser color=cyan group=edge pulse=true\nnode gw \"API Gateway\" sub=\"Rate Limit + Auth\" icon=shield color=violet badge=\"p99 4ms\" group=core pulse=true\nnode svc \"Order Service\" sub=\"Node.js · 6 pods\" icon=server color=blue group=core\nnode redis \"Redis Cluster\" sub=\"Hot Read Cache\" icon=bolt color=amber badge=\"96% hit\" group=async\nnode pg \"PostgreSQL\" sub=\"Primary + Replicas\" icon=database color=emerald group=async\nnode kafka \"Kafka Bus\" sub=\"orders.created\" icon=queue color=rose group=async\nnode worker \"Billing Worker\" sub=\"Stripe + Webhooks\" icon=lambda color=orange\n\nweb -\u003e gw \"HTTPS / TLS\" flow=packet color=cyan speed=fast packets=2\ngw -\u003e svc \"gRPC\" flow=packet color=violet\nsvc \u003c-\u003e redis \"cache lookup\" flow=dash color=amber speed=fast\nsvc -\u003e pg \"ACID write\" flow=packet color=emerald\nsvc -\u003e kafka \"publish event\" flow=packet color=rose packets=2\nkafka -\u003e worker \"consume\" flow=pulse color=orange\n"},{"id":"gitops-cicd","name":"GitOps CI/CD Pipeline","description":"Pull request to production deployment with automated tests, container registry, and canary rollout","source":"title: Zero-Downtime GitOps Pipeline\nsubtitle: Automated checks, signed container builds, and progressive canary rollout\ntheme: linear\ndirection: LR\nspeed: normal\n\ngroup ci \"GitHub Actions\" color=blue\ngroup cd \"Production Cluster\" color=emerald\n\nnode git \"Git Push\" sub=\"main branch\" icon=git color=cyan pulse=true\nnode test \"Test Matrix\" sub=\"Lint · Unit · E2E\" icon=check color=violet badge=\"42s\" group=ci\nnode build \"Docker Build\" sub=\"SLSA Provenance\" icon=box color=blue group=ci\nnode reg \"Registry\" sub=\"ghcr.io\" icon=storage color=amber\nnode argo \"Argo CD\" sub=\"Drift Sync\" icon=layers color=emerald group=cd pulse=true\nnode prod \"Canary Pods\" sub=\"10% → 100%\" icon=cloud color=emerald badge=\"99.99%\" group=cd\n\ngit -\u003e test \"PR / push\" flow=packet color=cyan speed=fast\ntest -\u003e build \"all green\" flow=packet color=violet\nbuild -\u003e reg \"push image\" flow=packet color=amber\nreg -\u003e argo \"digest update\" flow=dash color=blue\nargo -\u003e prod \"rollout\" flow=pulse color=emerald\n"},{"id":"rag-pipeline","name":"RAG & Hybrid Search","description":"Document ingestion, chunking, hybrid BM25 + vector retrieval, and reranked LLM generation","source":"title: Hybrid RAG Retrieval Engine\nsubtitle: Dual-path semantic + lexical search with cross-encoder reranking\ntheme: blueprint\ndirection: LR\nspeed: normal\n\ngroup retrieval \"Hybrid Retrieval\" color=cyan\ngroup synth \"Synthesis\" color=violet\n\nnode user \"User Query\" sub=\"Web / API\" icon=user color=cyan pulse=true\nnode embed \"Embedder\" sub=\"1536-dim\" icon=cpu color=blue\nnode vec \"Qdrant Vector\" sub=\"Cosine Top-20\" icon=database color=cyan group=retrieval\nnode bm25 \"BM25 Index\" sub=\"Exact Keywords\" icon=search color=amber group=retrieval\nnode rerank \"Reranker\" sub=\"Cross-Encoder\" icon=layers color=violet badge=\"Top-5\" group=synth\nnode llm \"LLM Answer\" sub=\"Grounded Citations\" icon=sparkles color=emerald group=synth pulse=true\n\nuser -\u003e embed \"question\" flow=packet color=cyan speed=fast\nembed -\u003e vec \"dense vector\" flow=packet color=cyan\nembed -\u003e bm25 \"sparse tokens\" flow=dash color=amber\nvec -\u003e rerank \"candidates\" flow=packet color=blue\nbm25 -\u003e rerank \"candidates\" flow=packet color=amber\nrerank -\u003e llm \"ranked context\" flow=packet color=violet packets=2\n"},{"id":"oauth-edge","name":"Zero-Trust Auth & Edge","description":"Global CDN edge verification, short-lived JWT issuance, and RBAC policy enforcement","source":"title: Zero-Trust Edge Authentication\nsubtitle: OAuth2 PKCE flow with edge JWT verification and rotating refresh tokens\ntheme: terminal\ndirection: LR\nspeed: normal\n\ngroup edge \"Edge Network\" color=emerald\ngroup auth \"Identity Core\" color=cyan\n\nnode app \"Client App\" sub=\"SPA / Mobile\" icon=mobile color=cyan pulse=true\nnode cdn \"Edge Middleware\" sub=\"JWKS Verify\" icon=globe color=emerald badge=\"\u003c2ms\" group=edge pulse=true\nnode idp \"OAuth2 IdP\" sub=\"PKCE + Passkeys\" icon=key color=amber group=auth\nnode rbac \"Policy Engine\" sub=\"RBAC / ABAC\" icon=lock color=violet group=auth\nnode api \"Protected API\" sub=\"Tenant Scoped\" icon=api color=emerald\n\napp \u003c-\u003e idp \"PKCE login\" flow=dash color=amber\napp -\u003e cdn \"Bearer JWT\" flow=packet color=cyan speed=fast packets=2\ncdn -\u003e rbac \"check claims\" flow=packet color=violet\nrbac -\u003e api \"allow\" flow=pulse color=emerald\n"},{"id":"realtime-payments","name":"Realtime Payments Ledger","description":"Idempotent checkout flow with fraud scoring, double-entry ledger, and webhook delivery","source":"title: Idempotent Payments Engine\nsubtitle: Sub-100ms fraud scoring, double-entry ledger, and guaranteed webhook fan-out\ntheme: paper\ndirection: LR\nspeed: normal\n\ngroup checks \"Risk & Ledger\" color=violet\n\nnode checkout \"Checkout UI\" sub=\"Idempotency Key\" icon=browser color=blue pulse=true\nnode api \"Payments API\" sub=\"PCI Isolated\" icon=shield color=violet badge=\"TLS 1.3\" pulse=true\nnode fraud \"Fraud Model\" sub=\"Velocity + ML\" icon=chart color=rose badge=\"12ms\" group=checks\nnode ledger \"Ledger DB\" sub=\"Double-Entry\" icon=database color=emerald group=checks\nnode hooks \"Webhook Queue\" sub=\"Exponential Retry\" icon=plug color=amber\n\ncheckout -\u003e api \"charge req\" flow=packet color=blue speed=fast\napi \u003c-\u003e fraud \"risk score\" flow=dash color=rose speed=fast\napi -\u003e ledger \"commit tx\" flow=packet color=emerald\nledger -\u003e hooks \"tx.settled\" flow=packet color=amber packets=2\n"}],"themes":["auto","midnight","linear","blueprint","terminal","paper"],"icons":["browser","terminal","server","database","bolt","cache","queue","shield","sparkles","ai","cpu","git","globe","cloud","box","user","mobile","code","lock","plug","layers","storage","chart","mail","clock","key","search","check","api","lambda"],"sampleMermaid":"flowchart LR\n  subgraph Client\n    Web[Next.js Web App]\n    Mob[Mobile App]\n  end\n  subgraph Backend\n    GW[API Gateway]\n    API[Order Service]\n    Cache[(Redis Cache)]\n    DB[(PostgreSQL)]\n    Bus[Kafka Event Bus]\n  end\n  Web --\u003e|HTTPS| GW\n  Mob --\u003e|HTTPS| GW\n  GW --\u003e API\n  API -.-\u003e|lookup| Cache\n  API --\u003e|write| DB\n  API ==\u003e|publish| Bus"};
+    const BOOT = {"mode":"static","initialSource":"title: AI Coding Agent & MCP Runtime\nsubtitle: Pure zero-JS animated SVG — auto-adapts to GitHub Light & Dark mode\ntheme: auto\ndirection: LR\nspeed: normal\n\ngroup client \"Developer\" color=cyan\ngroup runtime \"Agent Harness\" color=violet\ngroup tools \"MCP Servers\" color=emerald\n\nnode ide \"IDE / Terminal\" sub=\"Claude Code · Cursor\" icon=terminal color=cyan group=client pulse=true\nnode agent \"Agent Loop\" sub=\"200k Context\" icon=sparkles color=violet badge=\"LLM\" group=runtime pulse=true\nnode router \"MCP Router\" sub=\"JSON-RPC 2.0\" icon=cpu color=blue group=runtime\nnode repo \"Codebase\" sub=\"AST + Git Diffs\" icon=git color=emerald group=tools\nnode vec \"Vector Index\" sub=\"pgvector\" icon=database color=amber group=tools\nnode web \"Web Grounding\" sub=\"Live Docs\" icon=globe color=rose group=tools\n\nide -\u003e agent \"prompt\" flow=packet color=cyan speed=fast\nagent \u003c-\u003e router \"tools/call\" flow=packet color=violet packets=2\nrouter \u003c-\u003e repo \"read / edit\" flow=dash color=emerald\nrouter -\u003e vec \"semantic search\" flow=packet color=amber\nrouter -\u003e web \"fetch url\" flow=pulse color=rose\n","fileName":null,"canSaveToDisk":false,"version":"0.3.0","templates":[{"id":"ai-agent-mcp","name":"AI Coding Agent + MCP","description":"Autonomous coding agent routing JSON-RPC tool calls across Git, Vector DB, and Web Search","source":"title: AI Coding Agent & MCP Runtime\nsubtitle: Pure zero-JS animated SVG — auto-adapts to GitHub Light & Dark mode\ntheme: auto\ndirection: LR\nspeed: normal\n\ngroup client \"Developer\" color=cyan\ngroup runtime \"Agent Harness\" color=violet\ngroup tools \"MCP Servers\" color=emerald\n\nnode ide \"IDE / Terminal\" sub=\"Claude Code · Cursor\" icon=terminal color=cyan group=client pulse=true\nnode agent \"Agent Loop\" sub=\"200k Context\" icon=sparkles color=violet badge=\"LLM\" group=runtime pulse=true\nnode router \"MCP Router\" sub=\"JSON-RPC 2.0\" icon=cpu color=blue group=runtime\nnode repo \"Codebase\" sub=\"AST + Git Diffs\" icon=git color=emerald group=tools\nnode vec \"Vector Index\" sub=\"pgvector\" icon=database color=amber group=tools\nnode web \"Web Grounding\" sub=\"Live Docs\" icon=globe color=rose group=tools\n\nide -\u003e agent \"prompt\" flow=packet color=cyan speed=fast\nagent \u003c-\u003e router \"tools/call\" flow=packet color=violet packets=2\nrouter \u003c-\u003e repo \"read / edit\" flow=dash color=emerald\nrouter -\u003e vec \"semantic search\" flow=packet color=amber\nrouter -\u003e web \"fetch url\" flow=pulse color=rose\n"},{"id":"microservices-kafka","name":"Microservices + Kafka","description":"High-throughput API gateway with Redis cache, PostgreSQL primary, and Kafka event consumers","source":"title: High-Throughput Order Architecture\nsubtitle: Edge gateway, read-through Redis cache, PostgreSQL, and async Kafka workers\ntheme: midnight\ndirection: LR\nspeed: normal\n\ngroup edge \"Edge\" color=cyan\ngroup core \"API Tier\" color=violet\ngroup async \"Storage & Events\" color=emerald\n\nnode web \"Web & Mobile\" sub=\"Next.js · iOS\" icon=browser color=cyan group=edge pulse=true\nnode gw \"API Gateway\" sub=\"Rate Limit + Auth\" icon=shield color=violet badge=\"p99 4ms\" group=core pulse=true\nnode svc \"Order Service\" sub=\"Node.js · 6 pods\" icon=server color=blue group=core\nnode redis \"Redis Cluster\" sub=\"Hot Read Cache\" icon=bolt color=amber badge=\"96% hit\" group=async\nnode pg \"PostgreSQL\" sub=\"Primary + Replicas\" icon=database color=emerald group=async\nnode kafka \"Kafka Bus\" sub=\"orders.created\" icon=queue color=rose group=async\nnode worker \"Billing Worker\" sub=\"Stripe + Webhooks\" icon=lambda color=orange\n\nweb -\u003e gw \"HTTPS / TLS\" flow=packet color=cyan speed=fast packets=2\ngw -\u003e svc \"gRPC\" flow=packet color=violet\nsvc \u003c-\u003e redis \"cache lookup\" flow=dash color=amber speed=fast\nsvc -\u003e pg \"ACID write\" flow=packet color=emerald\nsvc -\u003e kafka \"publish event\" flow=packet color=rose packets=2\nkafka -\u003e worker \"consume\" flow=pulse color=orange\n"},{"id":"gitops-cicd","name":"GitOps CI/CD Pipeline","description":"Pull request to production deployment with automated tests, container registry, and canary rollout","source":"title: Zero-Downtime GitOps Pipeline\nsubtitle: Automated checks, signed container builds, and progressive canary rollout\ntheme: linear\ndirection: LR\nspeed: normal\n\ngroup ci \"GitHub Actions\" color=blue\ngroup cd \"Production Cluster\" color=emerald\n\nnode git \"Git Push\" sub=\"main branch\" icon=git color=cyan pulse=true\nnode test \"Test Matrix\" sub=\"Lint · Unit · E2E\" icon=check color=violet badge=\"42s\" group=ci\nnode build \"Docker Build\" sub=\"SLSA Provenance\" icon=box color=blue group=ci\nnode reg \"Registry\" sub=\"ghcr.io\" icon=storage color=amber\nnode argo \"Argo CD\" sub=\"Drift Sync\" icon=layers color=emerald group=cd pulse=true\nnode prod \"Canary Pods\" sub=\"10% → 100%\" icon=cloud color=emerald badge=\"99.99%\" group=cd\n\ngit -\u003e test \"PR / push\" flow=packet color=cyan speed=fast\ntest -\u003e build \"all green\" flow=packet color=violet\nbuild -\u003e reg \"push image\" flow=packet color=amber\nreg -\u003e argo \"digest update\" flow=dash color=blue\nargo -\u003e prod \"rollout\" flow=pulse color=emerald\n"},{"id":"rag-pipeline","name":"RAG & Hybrid Search","description":"Document ingestion, chunking, hybrid BM25 + vector retrieval, and reranked LLM generation","source":"title: Hybrid RAG Retrieval Engine\nsubtitle: Dual-path semantic + lexical search with cross-encoder reranking\ntheme: blueprint\ndirection: LR\nspeed: normal\n\ngroup retrieval \"Hybrid Retrieval\" color=cyan\ngroup synth \"Synthesis\" color=violet\n\nnode user \"User Query\" sub=\"Web / API\" icon=user color=cyan pulse=true\nnode embed \"Embedder\" sub=\"1536-dim\" icon=cpu color=blue\nnode vec \"Qdrant Vector\" sub=\"Cosine Top-20\" icon=database color=cyan group=retrieval\nnode bm25 \"BM25 Index\" sub=\"Exact Keywords\" icon=search color=amber group=retrieval\nnode rerank \"Reranker\" sub=\"Cross-Encoder\" icon=layers color=violet badge=\"Top-5\" group=synth\nnode llm \"LLM Answer\" sub=\"Grounded Citations\" icon=sparkles color=emerald group=synth pulse=true\n\nuser -\u003e embed \"question\" flow=packet color=cyan speed=fast\nembed -\u003e vec \"dense vector\" flow=packet color=cyan\nembed -\u003e bm25 \"sparse tokens\" flow=dash color=amber\nvec -\u003e rerank \"candidates\" flow=packet color=blue\nbm25 -\u003e rerank \"candidates\" flow=packet color=amber\nrerank -\u003e llm \"ranked context\" flow=packet color=violet packets=2\n"},{"id":"oauth-edge","name":"Zero-Trust Auth & Edge","description":"Global CDN edge verification, short-lived JWT issuance, and RBAC policy enforcement","source":"title: Zero-Trust Edge Authentication\nsubtitle: OAuth2 PKCE flow with edge JWT verification and rotating refresh tokens\ntheme: terminal\ndirection: LR\nspeed: normal\n\ngroup edge \"Edge Network\" color=emerald\ngroup auth \"Identity Core\" color=cyan\n\nnode app \"Client App\" sub=\"SPA / Mobile\" icon=mobile color=cyan pulse=true\nnode cdn \"Edge Middleware\" sub=\"JWKS Verify\" icon=globe color=emerald badge=\"\u003c2ms\" group=edge pulse=true\nnode idp \"OAuth2 IdP\" sub=\"PKCE + Passkeys\" icon=key color=amber group=auth\nnode rbac \"Policy Engine\" sub=\"RBAC / ABAC\" icon=lock color=violet group=auth\nnode api \"Protected API\" sub=\"Tenant Scoped\" icon=api color=emerald\n\napp \u003c-\u003e idp \"PKCE login\" flow=dash color=amber\napp -\u003e cdn \"Bearer JWT\" flow=packet color=cyan speed=fast packets=2\ncdn -\u003e rbac \"check claims\" flow=packet color=violet\nrbac -\u003e api \"allow\" flow=pulse color=emerald\n"},{"id":"realtime-payments","name":"Realtime Payments Ledger","description":"Idempotent checkout flow with fraud scoring, double-entry ledger, and webhook delivery","source":"title: Idempotent Payments Engine\nsubtitle: Sub-100ms fraud scoring, double-entry ledger, and guaranteed webhook fan-out\ntheme: paper\ndirection: LR\nspeed: normal\n\ngroup checks \"Risk & Ledger\" color=violet\n\nnode checkout \"Checkout UI\" sub=\"Idempotency Key\" icon=browser color=blue pulse=true\nnode api \"Payments API\" sub=\"PCI Isolated\" icon=shield color=violet badge=\"TLS 1.3\" pulse=true\nnode fraud \"Fraud Model\" sub=\"Velocity + ML\" icon=chart color=rose badge=\"12ms\" group=checks\nnode ledger \"Ledger DB\" sub=\"Double-Entry\" icon=database color=emerald group=checks\nnode hooks \"Webhook Queue\" sub=\"Exponential Retry\" icon=plug color=amber\n\ncheckout -\u003e api \"charge req\" flow=packet color=blue speed=fast\napi \u003c-\u003e fraud \"risk score\" flow=dash color=rose speed=fast\napi -\u003e ledger \"commit tx\" flow=packet color=emerald\nledger -\u003e hooks \"tx.settled\" flow=packet color=amber packets=2\n"}],"themes":["auto","midnight","linear","blueprint","terminal","paper"],"icons":["browser","terminal","server","database","bolt","cache","queue","shield","sparkles","ai","cpu","git","globe","cloud","box","user","mobile","code","lock","plug","layers","storage","chart","mail","clock","key","search","check","api","lambda"],"sampleMermaid":"flowchart LR\n  subgraph Client\n    Web[Next.js Web App]\n    Mob[Mobile App]\n  end\n  subgraph Backend\n    GW[API Gateway]\n    API[Order Service]\n    Cache[(Redis Cache)]\n    DB[(PostgreSQL)]\n    Bus[Kafka Event Bus]\n  end\n  Web --\u003e|HTTPS| GW\n  Mob --\u003e|HTTPS| GW\n  GW --\u003e API\n  API -.-\u003e|lookup| Cache\n  API --\u003e|write| DB\n  API ==\u003e|publish| Bus"};
     import * as WP from "./app/browser-core.js";
     async function apiRender(payload) {
       const { spec, errors } = WP.parseDiagram(payload.source || '');
@@ -552,6 +601,9 @@
     async function apiImportMermaid(mermaidText) {
       return { source: WP.convertMermaidToWirepulse(mermaidText) };
     }
+    async function apiAnalyzeRepo(repoInput) {
+      return await WP.analyzeGitHubRepo(repoInput);
+    }
 
     const editor = document.getElementById('dsl-editor');
     const svgContainer = document.getElementById('svg-container');
@@ -573,6 +625,10 @@
     const btnGhLight = document.getElementById('btn-gh-light');
     const mermaidModal = document.getElementById('mermaid-modal');
     const mermaidInput = document.getElementById('mermaid-input');
+    const repoModal = document.getElementById('repo-modal');
+    const repoInput = document.getElementById('repo-input');
+    const repoError = document.getElementById('repo-error');
+    const btnRepoGenerate = document.getElementById('btn-repo-generate');
 
     let currentSvg = '';
     let isPaused = false;
@@ -757,6 +813,50 @@
         showToast('Loaded template: ' + tpl.name);
       }
       templateSelect.value = '';
+    });
+
+    // From GitHub Repo modal
+    document.getElementById('btn-from-repo').onclick = () => {
+      repoError.classList.remove('visible');
+      repoModal.classList.add('open');
+      repoInput.focus();
+      repoInput.select();
+    };
+    document.getElementById('btn-repo-cancel').onclick = () => {
+      repoModal.classList.remove('open');
+    };
+    repoModal.addEventListener('click', (e) => {
+      if (e.target === repoModal) repoModal.classList.remove('open');
+    });
+    document.querySelectorAll('.repo-sample').forEach((btn) => {
+      btn.onclick = () => { repoInput.value = btn.getAttribute('data-repo'); };
+    });
+    async function runRepoGenerate() {
+      const val = repoInput.value.trim();
+      if (!val) return;
+      repoError.classList.remove('visible');
+      btnRepoGenerate.disabled = true;
+      btnRepoGenerate.textContent = 'Analyzing repo…';
+      try {
+        const res = await apiAnalyzeRepo(val);
+        if (res && res.source) {
+          editor.value = res.source;
+          themeSelect.value = '';
+          repoModal.classList.remove('open');
+          await renderNow();
+          showToast('Generated architecture for ' + (res.repoFullName || val) + '!');
+        }
+      } catch (err) {
+        repoError.textContent = err instanceof Error ? err.message : String(err);
+        repoError.classList.add('visible');
+      } finally {
+        btnRepoGenerate.disabled = false;
+        btnRepoGenerate.textContent = 'Generate Animated SVG';
+      }
+    }
+    btnRepoGenerate.onclick = runRepoGenerate;
+    repoInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); runRepoGenerate(); }
     });
 
     // Mermaid import modal
