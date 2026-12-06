@@ -166,6 +166,30 @@ The `catppuccin` and `nord` dark presets use colors from [Catppuccin Mocha](http
 
 ---
 
+## GitHub Action (Auto-Compile Diagrams in CI)
+
+Use `Rynia/wirepulse` directly in your GitHub Actions workflow to keep animated README SVGs automatically up to date and CSP-validated on every push:
+
+```yaml
+- uses: Rynia/wirepulse@v0.3.1
+  with:
+    input: architecture.wp       # or architecture.mmd (Mermaid!)
+    output: docs/architecture.svg
+    theme: auto
+```
+
+Or auto-generate an animated architecture SVG straight from your repository structure:
+
+```yaml
+- uses: Rynia/wirepulse@v0.3.1
+  with:
+    mode: repo
+    input: .
+    output: docs/architecture.svg
+```
+
+---
+
 ## Programmatic TypeScript / Node.js API
 
 ```ts

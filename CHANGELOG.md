@@ -2,6 +2,12 @@
 
 All notable changes to `wirepulse` will be documented in this file.
 
+## [0.3.1] - 2026-12-06
+
+### Added
+- **Reusable GitHub Action (`action.yml`):** Ready for GitHub Marketplace — auto-compile `.wp`, `.mmd` (Mermaid), or local repository architectures into CSP-validated animated SVGs in CI.
+- **Catppuccin Mocha & Nord Themes** (contributed by `@jamesyshd19-cmyk` in PR #5!).
+
 ## [0.3.0] - 2026-12-04
 
 ### Added

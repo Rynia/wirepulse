@@ -1,0 +1,77 @@
+name: "wirepulse — Animated README SVGs"
+description: "Compile .wp, Mermaid (.mmd), or your repository into pure zero-JS animated architecture SVGs that work natively in GitHub READMEs."
+author: "Rynia"
+branding:
+  icon: "activity"
+  color: "blue"
+
+inputs:
+  mode:
+    description: "Build mode: 'build' (compile a .wp/.mmd/.json file) or 'repo' (auto-generate from local repo directory)."
+    required: false
+    default: "build"
+  input:
+    description: "Input diagram file path (for mode=build) or directory/owner-repo (for mode=repo)."
+    required: false
+    default: "architecture.wp"
+  output:
+    description: "Output SVG file path."
+    required: false
+    default: "docs/architecture.svg"
+  theme:
+    description: "Optional theme override (auto, midnight, linear, blueprint, terminal, paper, catppuccin, nord)."
+    required: false
+    default: ""
+  light-dark:
+    description: "Set to 'true' to emit both -light.svg and -dark.svg variants."
+    required: false
+    default: "false"
+  validate:
+    description: "Run GitHub README CSP validation after generating the SVG."
+    required: false
+    default: "true"
+  version:
+    description: "wirepulse npm version to execute (default: latest)."
+    required: false
+    default: "latest"
+
+outputs:
+  svg-path:
+    description: "Path to the generated animated SVG file."
+    value: ${{ inputs.output }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run wirepulse
+      shell: bash
+      env:
+        WP_MODE: ${{ inputs.mode }}
+        WP_INPUT: ${{ inputs.input }}
+        WP_OUTPUT: ${{ inputs.output }}
+        WP_THEME: ${{ inputs.theme }}
+        WP_LIGHT_DARK: ${{ inputs.light-dark }}
+        WP_VALIDATE: ${{ inputs.validate }}
+        WP_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        ARGS=()
+        if [ "$WP_MODE" = "repo" ]; then
+          ARGS+=("repo" "$WP_INPUT" "-o" "$WP_OUTPUT")
+        else
+          ARGS+=("build" "$WP_INPUT" "-o" "$WP_OUTPUT")
+        fi
+
+        if [ -n "$WP_THEME" ]; then
+          ARGS+=("--theme" "$WP_THEME")
+        fi
+
+        if [ "$WP_LIGHT_DARK" = "true" ] && [ "$WP_MODE" = "build" ]; then
+          ARGS+=("--light-dark")
+        fi
+
+        npx --yes "wirepulse@${WP_VERSION}" "${ARGS[@]}"
+
+        if [ "$WP_VALIDATE" = "true" ] && [ "$WP_LIGHT_DARK" != "true" ]; then
+          npx --yes "wirepulse@${WP_VERSION}" validate "$WP_OUTPUT"
+        fi
