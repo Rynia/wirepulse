@@ -1,5 +1,5 @@
 name: "wirepulse — Animated README SVGs"
-description: "Compile .wp, Mermaid (.mmd), or your repository into pure zero-JS animated architecture SVGs that work natively in GitHub READMEs."
+description: "Compile .wp, Mermaid (.mmd), or your repo into pure zero-JS animated SVGs for GitHub READMEs."
 author: "Rynia"
 branding:
   icon: "activity"
