@@ -474,6 +474,41 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     }
     .icon-chip:hover { border-color: var(--accent); color: var(--accent); }
 
+    /* Copy README dropdown */
+    .copy-menu { position: relative; display: inline-flex; }
+    .copy-menu-items {
+      display: none;
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      flex-direction: column;
+      gap: 3px;
+      min-width: 230px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px;
+      z-index: 40;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+    }
+    .copy-menu-items.open { display: flex; }
+    .copy-menu-items button {
+      width: 100%;
+      justify-content: flex-start;
+      background: transparent;
+      border: none;
+      border-radius: 6px;
+      padding: 7px 9px;
+      font-size: 12px;
+      color: var(--text);
+      white-space: normal;
+    }
+    .copy-menu-items button:hover {
+      background: var(--panel-2);
+      border-color: transparent;
+      color: var(--accent);
+    }
+
     /* Mermaid Import Modal */
     .modal-backdrop {
       display: none;
@@ -589,7 +624,13 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
 
       <div class="toolbar-group">
         <button id="btn-save" style="display:none;" title="Save to disk (Ctrl+S)">💾 Save</button>
-        <button id="btn-copy-md" title="Copy GitHub README Light+Dark Markdown snippet">Copy README</button>
+        <div class="copy-menu">
+          <button id="btn-copy-md" title="Copy a GitHub README embed snippet (Light+Dark picture or auto-theme Markdown)">Copy README ▾</button>
+          <div id="copy-menu-items" class="copy-menu-items">
+            <button id="btn-copy-md-picture" title="Dark/light-aware <picture> snippet with two SVG files">Light + Dark (&lt;picture&gt;)</button>
+            <button id="btn-copy-md-markdown" title="Single-line Markdown image using the auto-themed SVG">Markdown (auto theme)</button>
+          </div>
+        </div>
         <button id="btn-export-png" title="Export crisp 2x Retina PNG">PNG</button>
         <button id="btn-export-webm" title="Record 3.5s animated WebM video">WebM</button>
         <button id="btn-export-svg" class="primary" title="Download pure zero-JS animated SVG">⬇ Download SVG</button>
@@ -1040,17 +1081,35 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       showToast('Downloaded pure zero-JS architecture.svg!');
     };
 
-    document.getElementById('btn-copy-md').onclick = () => {
-      const snippet = [
-        '<picture>',
-        '  <source media="(prefers-color-scheme: dark)" srcset="./docs/architecture-dark.svg" />',
-        '  <source media="(prefers-color-scheme: light)" srcset="./docs/architecture-light.svg" />',
-        '  <img alt="Architecture Diagram" src="./docs/architecture.svg" />',
-        '</picture>',
-      ].join('\\n');
-      navigator.clipboard?.writeText(snippet);
-      showToast('Copied GitHub README <picture> snippet!');
+    const pictureSnippet = [
+      '<picture>',
+      '  <source media="(prefers-color-scheme: dark)" srcset="./docs/architecture-dark.svg" />',
+      '  <source media="(prefers-color-scheme: light)" srcset="./docs/architecture-light.svg" />',
+      '  <img alt="Architecture Diagram" src="./docs/architecture.svg" />',
+      '</picture>',
+    ].join('\\n');
+    const markdownSnippet = '![Architecture](./docs/architecture.svg)';
+
+    function copySnippet(text, toastMsg) {
+      navigator.clipboard?.writeText(text);
+      showToast(toastMsg);
+      copyMenuItems.classList.remove('open');
+    }
+
+    const copyMenuBtn = document.getElementById('btn-copy-md');
+    const copyMenuItems = document.getElementById('copy-menu-items');
+    copyMenuBtn.onclick = () => {
+      copyMenuItems.classList.toggle('open');
     };
+    document.addEventListener('click', (e) => {
+      if (e.target !== copyMenuBtn && !copyMenuItems.contains(e.target)) {
+        copyMenuItems.classList.remove('open');
+      }
+    });
+    document.getElementById('btn-copy-md-picture').onclick = () =>
+      copySnippet(pictureSnippet, 'Copied GitHub README <picture> snippet!');
+    document.getElementById('btn-copy-md-markdown').onclick = () =>
+      copySnippet(markdownSnippet, 'Copied Markdown embed line!');
 
     document.getElementById('btn-export-png').onclick = async () => {
       if (!currentSvg) return;
