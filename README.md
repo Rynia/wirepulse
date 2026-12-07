@@ -160,7 +160,7 @@ The `catppuccin` and `nord` dark presets use colors from [Catppuccin Mocha](http
 - **Automatic Layered Layout:** Omit coordinates and `wirepulse` computes a clean topological layout with barycenter crossing minimization. Override any node with `col=1 row=2` (or drag it in Studio!).
 - **Flow Types:** `flow=packet` (glowing moving data packets), `flow=dash` (flowing dashed wire), `flow=pulse` (traveling light wave), `flow=solid` (clean static wire).
 - **Bidirectional Wires:** Use `<->` (or `bidir=true`) for two-way arrowheads and reverse-direction return packets.
-- **Themes:** `auto` (adapts seamlessly to GitHub Light & Dark via `@media (prefers-color-scheme: dark)`), `midnight`, `linear`, `blueprint`, `terminal`, `paper`.
+- **Themes:** `auto` (adapts seamlessly to GitHub Light & Dark via `@media (prefers-color-scheme: dark)`), `midnight`, `linear`, `blueprint`, `terminal`, `paper`, `catppuccin`, `nord`.
 - **Accents:** `cyan`, `violet`, `emerald`, `amber`, `rose`, `blue`, `orange`, `slate`.
 - **30 Built-In Inline Vector Icons:** `browser`, `terminal`, `server`, `database`, `bolt`, `cache`, `queue`, `shield`, `sparkles`, `ai`, `cpu`, `git`, `globe`, `cloud`, `box`, `user`, `mobile`, `code`, `lock`, `plug`, `layers`, `storage`, `chart`, `mail`, `clock`, `key`, `search`, `check`, `api`, `lambda`.
 
@@ -217,9 +217,24 @@ Every SVG compiled by `wirepulse` is verified against strict rules:
 
 ---
 
-## Contributing
+## Showcase
 
-Contributions are warmly welcomed! See [CONTRIBUTING.md](CONTRIBUTING.md) for ideas like new icons, theme presets, sequence diagram layouts, and Mermaid importers.
+See real GitHub READMEs using `wirepulse` in [SHOWCASE.md](SHOWCASE.md) — using `wirepulse` in your repo? Open a 1-minute PR to add your project!
+
+---
+
+## Contributing (Good First Issues Open!)
+
+Contributions are warmly welcomed! Our codebase is pure TypeScript with **zero runtime dependencies** and `npm test` runs in ~1.5 seconds.
+
+- Pick an open **[`good first issue`](https://github.com/Rynia/wirepulse/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)** (new color themes, architecture templates, icons, Studio shortcuts)
+- Or add your repository to **[SHOWCASE.md](SHOWCASE.md)**
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) for quick setup instructions
+
+```bash
+git clone https://github.com/Rynia/wirepulse.git
+cd wirepulse && npm install && npm test
+```
 
 ## License
 
