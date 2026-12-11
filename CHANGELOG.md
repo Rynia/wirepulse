@@ -2,6 +2,12 @@
 
 All notable changes to `wirepulse` will be documented in this file.
 
+## [0.4.0] - 2026-12-11
+
+### Added
+- **Zero-Dependency Built-in MCP Server (`npx wirepulse mcp`):** Pure JSON-RPC 2.0 over `stdio` so AI coding agents (Claude Code, Cursor, Antigravity, Windsurf, Codex) can directly call `compile_diagram`, `extract_source`, `list_themes`, and `list_templates` to generate and maintain animated architecture SVGs in `README.md`.
+- **Self-Contained Editable SVGs — Zero Diagram Rot (`wirepulse extract <svg>`):** Every compiled SVG now embeds its original `.wp` source inside a GitHub-CSP-safe XML comment (`<!-- wirepulse:source:base64 ... -->`). Run `npx wirepulse extract diagram.svg -o diagram.wp` to recover the editable source from any exported SVG.
+
 ## [0.3.1] - 2026-12-06
 
 ### Added

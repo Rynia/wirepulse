@@ -7,8 +7,10 @@ import {
   analyzeGitHubRepo,
   compileDiagram,
   convertMermaidToWirepulse,
+  extractSourceFromSvg,
   generateWirepulseFromSnapshot,
   parseGitHubRepoRef,
+  startMcpServer,
   VERSION,
 } from "./index.js";
 import { startStudioServer } from "./studio.js";
@@ -34,6 +36,8 @@ ${fmt("1", "COMMANDS")}
   import <mmd>      Convert a Mermaid flowchart (.mmd) into an animated .wp diagram
   watch <file>      Watch a diagram file and rebuild automatically on save
   studio            Launch the local interactive Visual Studio in your browser
+  extract <svg>     Extract embedded .wp source from a self-contained wirepulse SVG
+  mcp               Start zero-dependency MCP server over stdio (Claude Code, Cursor, Codex)
   validate <svg>    Verify GitHub README / Camo CSP safety of an SVG file
   init [file]       Scaffold a starter architecture.wp diagram
   templates         List all built-in architecture templates
@@ -403,6 +407,38 @@ async function main(): Promise<void> {
         );
       }, 100);
     });
+    return;
+  }
+
+  if (cmd === "mcp") {
+    startMcpServer();
+    return;
+  }
+
+  if (cmd === "extract") {
+    const input = positionals[1];
+    if (!input) {
+      console.error(`${fmt("31", "Error:")} Missing SVG file. Usage: wirepulse extract <file.svg> [-o out.wp]`);
+      process.exit(2);
+    }
+    const resolved = path.resolve(input);
+    if (!fs.existsSync(resolved)) {
+      console.error(`${fmt("31", "Error:")} File not found: ${resolved}`);
+      process.exit(1);
+    }
+    const svg = fs.readFileSync(resolved, "utf8");
+    const source = extractSourceFromSvg(svg);
+    if (source === null) {
+      console.error(`${fmt("31", "Error:")} No embedded wirepulse source found in ${resolved}`);
+      process.exit(1);
+    }
+    if (values.out) {
+      const outPath = path.resolve(values.out);
+      fs.writeFileSync(outPath, source, "utf8");
+      console.log(`${fmt("32", "Extracted")} embedded source to ${fmt("36", outPath)}`);
+    } else {
+      process.stdout.write(source);
+    }
     return;
   }
 

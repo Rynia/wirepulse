@@ -7,7 +7,9 @@ import { describe, it } from "node:test";
 import {
   compileDiagram,
   convertMermaidToWirepulse,
+  extractSourceFromSvg,
   generateWirepulseFromSnapshot,
+  handleMcpRequest,
   isMermaidSource,
   layoutDiagram,
   parseDiagram,
@@ -349,6 +351,12 @@ describe("CLI end-to-end", () => {
       assert.ok(fs.existsSync(path.join(tmpDir, "arch-light.svg")));
       assert.ok(fs.existsSync(path.join(tmpDir, "arch-dark.svg")));
 
+      const extractedWp = path.join(tmpDir, "extracted.wp");
+      execFileSync(process.execPath, [cliPath, "extract", svgFile, "-o", extractedWp], {
+        stdio: "pipe",
+      });
+      assert.ok(fs.readFileSync(extractedWp, "utf8").includes("title: High-Throughput Order Architecture"));
+
       const repoSvg = path.join(tmpDir, "self-repo.svg");
       execFileSync(process.execPath, [cliPath, "repo", process.cwd(), "-o", repoSvg], {
         stdio: "pipe",
@@ -358,5 +366,47 @@ describe("CLI end-to-end", () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("Self-contained SVGs & MCP server (v0.4.0)", () => {
+  it("embeds and extracts original .wp source inside GitHub-CSP-safe SVGs", () => {
+    const src = 'title: Zero Rot\nnode a "Client" icon=browser\nnode b "API" icon=server\na -> b "HTTPS" flow=packet\n';
+    const res = compileDiagram(src);
+    assert.equal(res.validation.githubSafe, true);
+    const extracted = extractSourceFromSvg(res.svg);
+    assert.equal(extracted, src);
+    assert.equal(extractSourceFromSvg("<svg></svg>"), null);
+  });
+
+  it("handles MCP JSON-RPC initialize, tools/list, compile_diagram, and extract_source", () => {
+    const initRes = handleMcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize" });
+    assert.ok(initRes && initRes.result);
+
+    const listRes = handleMcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+    const tools = (listRes?.result as { tools: Array<{ name: string }> }).tools;
+    assert.ok(tools.some((t) => t.name === "compile_diagram"));
+    assert.ok(tools.some((t) => t.name === "extract_source"));
+
+    const compileRes = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: {
+        name: "compile_diagram",
+        arguments: { source: 'title: MCP Test\nnode a "A"\nnode b "B"\na -> b\n' },
+      },
+    });
+    const svgText = (compileRes?.result as { content: Array<{ text: string }> }).content[0].text;
+    assert.ok(svgText.includes("<svg"));
+
+    const extractRes = handleMcpRequest({
+      jsonrpc: "2.0",
+      id: 4,
+      method: "tools/call",
+      params: { name: "extract_source", arguments: { svg: svgText } },
+    });
+    const wpText = (extractRes?.result as { content: Array<{ text: string }> }).content[0].text;
+    assert.ok(wpText.includes("title: MCP Test"));
   });
 });
