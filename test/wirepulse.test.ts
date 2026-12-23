@@ -603,6 +603,66 @@ services:
     assert.equal(compiled.validation.githubSafe, true);
   });
 
+  it("keeps named volume and network metadata without inventing dependencies", () => {
+    const compose = `
+services:
+  db:
+    image: postgres:16
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - type: volume
+        source: backups
+        target: /backups
+        volume:
+          nocopy: true
+      - type: bind
+        source: ./private
+        target: /private
+    networks:
+      backend:
+        aliases:
+          - database
+  api:
+    image: node:22
+    networks: [backend, frontend]
+    volumes:
+      - { type: volume, source: cache, target: /cache }
+  other:
+    image: nginx
+    build:
+      networks:
+        - build-only
+    networks:
+    - frontend
+    volumes: [webdata:/web, ./private:/private]
+volumes:
+  pgdata:
+  backups:
+  cache:
+networks:
+  backend:
+  frontend:
+`;
+    const services = parseDockerCompose(compose);
+    assert.deepEqual(services.map(s => s.name), ["db", "api", "other"]);
+    assert.deepEqual(services[0].volumes, ["pgdata", "backups"]);
+    assert.deepEqual(services[0].networks, ["backend"]);
+    assert.deepEqual(services[1].volumes, ["cache"]);
+    assert.deepEqual(services[1].networks, ["backend", "frontend"]);
+    assert.deepEqual(services[2].networks, ["frontend"]);
+    assert.deepEqual(services[2].volumes, ["webdata"]);
+    const wp = convertComposeToWirepulse(compose);
+    assert.match(wp, /badge=":5432 · 2 vol · backend"/);
+    assert.match(wp, /badge="1 vol · backend,frontend"/);
+    assert.ok(!wp.includes("->"));
+    assert.ok(!wp.includes("private"));
+    const compiled = compileDiagram(wp);
+    assert.equal(compiled.errors.length, 0);
+    assert.equal(compiled.validation.githubSafe, true);
+  });
+
   it("generates a compact profile stack-card preset from a repo snapshot", () => {
     const wp = generateWirepulseFromSnapshot(
       {

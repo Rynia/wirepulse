@@ -104,6 +104,8 @@ npx wirepulse import compose.yaml -o stack.wp
 npx wirepulse build architecture.mmd -o docs/architecture.svg
 ```
 
+Compose imports show named-volume counts and explicit network names on service badges alongside the published port. Only declared `depends_on` relationships create edges.
+
 `wirepulse` automatically recognizes databases, caches, queues, API gateways, AI agents, browsers, and clusters — assigning crisp inline vector icons, semantic colors, and animated packet flows out of the box.
 
 ---
