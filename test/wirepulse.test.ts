@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -325,6 +325,31 @@ describe("Repo analyzer", () => {
 });
 
 describe("CLI end-to-end", () => {
+  it("checks an SVG against supplied or embedded source without rewriting it", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wirepulse-check-"));
+    const wp = path.join(dir, "diagram.wp");
+    const svg = path.join(dir, "diagram.svg");
+    const cli = (...args: string[]) => spawnSync(process.execPath, [path.resolve("dist/cli.js"), ...args], { encoding: "utf8" });
+    try {
+      assert.equal(cli("init", wp).status, 0);
+      assert.equal(cli("build", wp, "-o", svg, "--no-grid").status, 0);
+      assert.equal(cli("check", svg, "--no-grid").status, 0);
+      assert.equal(cli("check", wp, svg, "--no-grid").status, 0);
+      const original = fs.readFileSync(svg, "utf8");
+      fs.appendFileSync(wp, "\nnode extra \"Extra\"\n");
+      const stale = cli("check", wp, svg, "--no-grid");
+      assert.equal(stale.status, 1);
+      assert.match(stale.stderr, /out of sync/);
+      assert.equal(fs.readFileSync(svg, "utf8"), original);
+      fs.writeFileSync(svg, original.replace(/<!-- wirepulse:source:base64 [^>]*-->/, ""));
+      assert.match(cli("check", svg).stderr, /no embedded source/);
+      fs.writeFileSync(svg, original.replace('xmlns=', 'data-namespace='));
+      assert.match(cli("check", svg).stderr, /failed SVG validation: missing-xmlns/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("initializes a FastAPI stack with its proxy, data stores and worker", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wirepulse-fastapi-"));
     try {

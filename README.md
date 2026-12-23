@@ -147,7 +147,10 @@ npx wirepulse build architecture.wp -o docs/architecture.svg --light-dark
 ### 4. Validate Any SVG for GitHub README / Camo Safety
 ```bash
 npx wirepulse validate docs/architecture.svg
+npx wirepulse check architecture.wp docs/architecture.svg
 ```
+
+For a self-contained SVG, `wirepulse check diagram.svg` compares against its embedded source. Pass the same rendering options used for the build. Use `--theme paper` and `--theme midnight` to check the light and dark outputs separately.
 
 ### 5. Watch Mode (Rebuild on Every Save)
 ```bash

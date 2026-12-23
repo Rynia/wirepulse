@@ -41,6 +41,7 @@ ${fmt("1", "COMMANDS")}
   studio            Launch the local interactive Visual Studio in your browser
   extract <svg>     Extract embedded .wp source from a self-contained wirepulse SVG
   mcp               Start zero-dependency MCP server over stdio (Claude Code, Cursor, Codex)
+  check [wp] <svg>  Check a generated SVG against its source without rewriting it
   validate <svg>    Verify GitHub README / Camo CSP safety of an SVG file
   init [file]       Scaffold a starter architecture.wp diagram
   templates         List all built-in architecture templates
@@ -240,6 +241,25 @@ async function main(): Promise<void> {
     fs.writeFileSync(target, tpl.source, "utf8");
     console.log(`${fmt("32", "✔")} Created ${fmt("36", target)} using template "${tpl.name}".`);
     console.log(`  Next: ${fmt("36", `wirepulse build ${path.basename(target)}`)} or ${fmt("36", `wirepulse studio --file ${path.basename(target)}`)}`);
+    return;
+  }
+
+  if (cmd === "check") {
+    if (positionals.length < 2 || positionals.length > 3 || values["light-dark"]) {
+      throw new Error("Usage: wirepulse check [source.wp] diagram.svg (check one theme at a time)");
+    }
+    const target = positionals[positionals.length - 1];
+    const svg = fs.readFileSync(target, "utf8");
+    const validation = validateSvg(svg);
+    if (!validation.githubSafe) {
+      throw new Error(`${target} failed SVG validation: ${validation.issues.map(issue => issue.code).join(", ")}`);
+    }
+    const source = positionals.length === 3 ? fs.readFileSync(positionals[1], "utf8") : extractSourceFromSvg(svg);
+    if (source === null) throw new Error(`${target} has no embedded source`);
+    const result = compileDiagram(source, { theme: themeOverride, speedMultiplier: speedMul, showGrid, includeWatermark });
+    if (result.errors.length) throw new Error(result.errors.map(err => `Line ${err.line}: ${err.message}`).join("\n"));
+    if (result.svg !== svg) throw new Error(`${target} is out of sync with its source or build options`);
+    console.log(`${target} is up to date`);
     return;
   }
 
