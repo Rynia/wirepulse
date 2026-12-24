@@ -7,10 +7,12 @@ import {
   analyzeGitHubRepo,
   compileDiagram,
   convertComposeToWirepulse,
+  convertGitHubActionsToWirepulse,
   convertMermaidToWirepulse,
   extractSourceFromSvg,
   generateWirepulseFromSnapshot,
   isDockerComposeSource,
+  isGitHubActionsSource,
   parseGitHubRepoRef,
   startMcpServer,
   VERSION,
@@ -36,7 +38,7 @@ ${fmt("1", "USAGE")}
 ${fmt("1", "COMMANDS")}
   build <file>      Compile a .wp, .mmd (Mermaid), or .json diagram into an animated .svg
   repo <target>     Auto-generate an animated SVG from a local folder (.) or GitHub repo (owner/repo)
-  import <file>     Convert a Mermaid flowchart (.mmd) or Docker Compose (.yml/.yaml) into .wp
+  import <file>     Convert Mermaid (.mmd), Docker Compose or GitHub Actions (.yml/.yaml) into .wp
   watch <file>      Watch a diagram file and rebuild automatically on save
   studio            Launch the local interactive Visual Studio in your browser
   extract <svg>     Extract embedded .wp source from a self-contained wirepulse SVG
@@ -368,25 +370,25 @@ async function main(): Promise<void> {
   if (cmd === "import") {
     const input = positionals[1];
     if (!input || !fs.existsSync(input)) {
-      console.error(`${fmt("31", "Error:")} Missing input file. Usage: wirepulse import <diagram.mmd|compose.yaml> [-o out.wp]`);
+      console.error(`${fmt("31", "Error:")} Missing input file. Usage: wirepulse import <diagram.mmd|compose.yaml|workflow.yml> [-o out.wp]`);
       process.exit(2);
     }
     const resolvedInput = path.resolve(input);
     const parsedName = path.parse(resolvedInput);
     const outWp = path.resolve(values.out || path.join(parsedName.dir, `${parsedName.name}.wp`));
     const raw = fs.readFileSync(resolvedInput, "utf8");
-    const isCompose = /\.ya?ml$/i.test(parsedName.ext) || isDockerComposeSource(raw);
-    const wpSource = isCompose
-      ? convertComposeToWirepulse(raw, {
-          title: parsedName.name.replace(/[-_]+/g, " "),
-        })
-      : convertMermaidToWirepulse(raw, {
-          title: parsedName.name.replace(/[-_]+/g, " "),
-        });
+    const isWorkflow = isGitHubActionsSource(raw);
+    const isCompose = !isWorkflow && (/\.ya?ml$/i.test(parsedName.ext) || isDockerComposeSource(raw));
+    const options = { title: parsedName.name.replace(/[-_]+/g, " ") };
+    const wpSource = isWorkflow
+      ? convertGitHubActionsToWirepulse(raw, options)
+      : isCompose
+        ? convertComposeToWirepulse(raw, options)
+        : convertMermaidToWirepulse(raw, options);
     const outDir = path.dirname(outWp);
     if (outDir && !fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
     fs.writeFileSync(outWp, wpSource, "utf8");
-    console.log(`${fmt("32", "✔")} Converted ${isCompose ? "Docker Compose" : "Mermaid"} → ${fmt("36", outWp)}`);
+    console.log(`${fmt("32", "✔")} Converted ${isWorkflow ? "GitHub Actions" : isCompose ? "Docker Compose" : "Mermaid"} → ${fmt("36", outWp)}`);
     console.log(`  Next: ${fmt("36", `wirepulse build ${path.basename(outWp)}`)} or ${fmt("36", `wirepulse studio --file ${path.basename(outWp)}`)}`);
     return;
   }
