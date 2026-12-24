@@ -63,6 +63,8 @@ export { ICONS, ICON_NAMES, getIconMarkup } from "./icons.js";
 export { THEMES, THEME_NAMES, ACCENTS, ACCENT_NAMES, buildThemeCss } from "./themes.js";
 export { parseDiagram, updateNodeGridInSource } from "./parser.js";
 export { convertMermaidToWirepulse, isMermaidSource } from "./mermaid.js";
+export { convertGitHubActionsToWirepulse, isGitHubActionsSource, parseGitHubActions } from "./github-actions.js";
+export type { GitHubActionsWorkflow, WorkflowJob } from "./github-actions.js";
 export {
   convertComposeToWirepulse,
   isDockerComposeSource,

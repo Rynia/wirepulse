@@ -93,16 +93,19 @@ When asked to document or diagram this repository's architecture:
 
 ## ✨ Upgrade Mermaid Flowcharts & Docker Compose Stacks in 1 Command
 
-Convert an existing Mermaid `flowchart` **or** a `docker-compose.yml` / `compose.yaml` file right from your terminal:
+Convert an existing Mermaid `flowchart`, a `docker-compose.yml` / `compose.yaml`, or a GitHub Actions workflow right from your terminal:
 
 ```bash
-# Convert Mermaid (.mmd) or Docker Compose (.yml/.yaml) → editable .wp
+# Convert Mermaid, Docker Compose or GitHub Actions → editable .wp
 npx wirepulse import architecture.mmd -o architecture.wp
 npx wirepulse import compose.yaml -o stack.wp
+npx wirepulse import .github/workflows/ci.yml -o ci.wp
 
 # Or compile a Mermaid file straight into an animated zero-JS SVG!
 npx wirepulse build architecture.mmd -o docs/architecture.svg
 ```
+
+Workflow imports read static job IDs, single-line names and scalar or array dependencies. Edges run from prerequisite jobs to dependent jobs; unrelated jobs stay independent. Jobs and workflow expressions are never executed. Only block job mappings and single-line names are supported; YAML aliases, merge keys, tagged values and inline job mappings are rejected in job definitions, names and dependency lists. Other workflow fields are ignored.
 
 Compose imports show named-volume counts and explicit network names on service badges alongside the published port. Only declared `depends_on` relationships create edges.
 

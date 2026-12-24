@@ -7,15 +7,18 @@ import { describe, it } from "node:test";
 import {
   compileDiagram,
   convertComposeToWirepulse,
+  convertGitHubActionsToWirepulse,
   convertMermaidToWirepulse,
   extractSourceFromSvg,
   generateWirepulseFromSnapshot,
   handleMcpRequest,
   isDockerComposeSource,
+  isGitHubActionsSource,
   isMermaidSource,
   layoutDiagram,
   parseDiagram,
   parseDockerCompose,
+  parseGitHubActions,
   parseGitHubRepoRef,
   renderSvg,
   startStudioServer,
@@ -325,6 +328,47 @@ describe("Repo analyzer", () => {
 });
 
 describe("CLI end-to-end", () => {
+  it("imports workflow job dependencies and builds a safe SVG", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wirepulse-workflow-"));
+    const yaml = path.join(dir, "ci.yml");
+    const wp = path.join(dir, "ci.wp");
+    const svg = path.join(dir, "ci.svg");
+    const cli = (...args: string[]) => spawnSync(process.execPath, [path.resolve("dist/cli.js"), ...args], { encoding: "utf8" });
+    try {
+      fs.writeFileSync(yaml, `name: Build and Test
+on: push
+jobs:
+  prepare:
+    name: Prepare
+    runs-on: ubuntu-latest
+  lint:
+    needs: prepare
+  test:
+    needs: [prepare]
+  publish:
+    needs:
+      - lint
+      - test
+  independent:
+    runs-on: ubuntu-latest
+`);
+      const imported = cli("import", yaml, "-o", wp);
+      assert.equal(imported.status, 0, imported.stderr);
+      assert.match(imported.stdout, /GitHub Actions/);
+      const { spec, errors } = parseDiagram(fs.readFileSync(wp, "utf8"));
+      assert.equal(errors.length, 0);
+      assert.equal(spec.title, "Build and Test");
+      assert.equal(spec.nodes.length, 5);
+      assert.deepEqual(spec.edges.map(e => [e.from, e.to]), [
+        ["prepare", "lint"], ["prepare", "test"], ["lint", "publish"], ["test", "publish"],
+      ]);
+      assert.equal(cli("build", wp, "-o", svg).status, 0);
+      assert.equal(cli("validate", svg).status, 0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("checks an SVG against supplied or embedded source without rewriting it", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wirepulse-check-"));
     const wp = path.join(dir, "diagram.wp");
@@ -706,5 +750,74 @@ networks:
     const compiled = compileDiagram(wp);
     assert.equal(compiled.errors.length, 0);
     assert.equal(compiled.validation.githubSafe, true);
+  });
+});
+
+describe("GitHub Actions workflow importer", () => {
+  it("reads only job properties and supports comments, quotes and multiline needs", () => {
+    const workflow = `name: 'CI #1' # workflow title
+on:
+  push:
+    branches: [main]
+jobs:
+  "build-test":
+    name: 'Build = "release"'
+    steps:
+      - name: Ignore this step
+        run: |
+          echo needs: bogus
+    env:
+      needs: not-a-dependency
+  node:
+    needs:
+    - 'build-test'
+  deploy:
+    needs: [
+      "build-test",
+      node,
+    ]
+  independent:
+    needs: []
+`;
+    assert.equal(isGitHubActionsSource(workflow), true);
+    assert.equal(isGitHubActionsSource("services:\n  jobs:\n    image: node"), false);
+    assert.deepEqual(parseGitHubActions(workflow), {
+      name: "CI #1",
+      jobs: [
+        { id: "build-test", name: 'Build = "release"', needs: [] },
+        { id: "node", needs: ["build-test"] },
+        { id: "deploy", needs: ["build-test", "node"] },
+        { id: "independent", needs: [] },
+      ],
+    });
+    const wp = convertGitHubActionsToWirepulse(workflow);
+    const { spec, errors } = parseDiagram(wp);
+    assert.equal(errors.length, 0);
+    assert.equal(spec.nodes[0].label, 'Build = "release"');
+    assert.equal(spec.title, "CI #1");
+    assert.equal(spec.edges.length, 3);
+    assert.equal(compileDiagram(wp).validation.githubSafe, true);
+  });
+
+  it("uses the filename fallback and keeps unrelated jobs disconnected", () => {
+    const wp = convertGitHubActionsToWirepulse("jobs:\n  first:\n    runs-on: ubuntu-latest\n  second:\n    needs: []", { title: "nightly" });
+    const { spec, errors } = parseDiagram(wp);
+    assert.equal(errors.length, 0);
+    assert.equal(spec.title, "nightly");
+    assert.equal(spec.nodes.length, 2);
+    assert.equal(spec.edges.length, 0);
+  });
+
+  it("refuses unresolved or unsupported dependencies instead of inventing jobs", () => {
+    assert.throws(() => convertGitHubActionsToWirepulse("jobs:\n  test:\n    needs: missing"), /Unknown workflow dependency/);
+    assert.throws(() => convertGitHubActionsToWirepulse("jobs:\n  test:\n    needs: *alias"), /Unsupported workflow needs/);
+    assert.throws(() => convertGitHubActionsToWirepulse("jobs:\n  test:\n    needs: [build"), /Unclosed workflow needs/);
+    assert.equal(isGitHubActionsSource("jobs: *alias"), true);
+    assert.throws(() => convertGitHubActionsToWirepulse("jobs: *alias"), /block mapping/);
+    assert.throws(() => convertGitHubActionsToWirepulse("jobs:\n  test:\n    <<: *alias"), /merge key/);
+    assert.throws(() => convertGitHubActionsToWirepulse("jobs:\n  test:\n    needs:\n      key: value"), /needs list/);
+    assert.throws(() => convertGitHubActionsToWirepulse("jobs:\n  test:\n    needs: [build,,test]"), /Unsupported workflow needs/);
+    assert.throws(() => convertGitHubActionsToWirepulse("jobs:\n  test:\n    name: >\n      folded"), /Unsupported workflow name/);
+    assert.throws(() => convertGitHubActionsToWirepulse("jobs:\n  test: &job\n    needs: build"), /Unsupported workflow job/);
   });
 });
