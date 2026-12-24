@@ -917,8 +917,7 @@ describe("import warnings", () => {
     ].join("\n");
     const { source, warnings } = convertComposeWithWarnings(compose);
     assert.equal(source, convertComposeToWirepulse(compose));
-    assert.deepEqual(warnings.map((w) => w.line), [4, 8, 9, 13]);
-    assert.match(warnings[1].message, /condition/);
+    assert.deepEqual(warnings.map((w) => w.line), [4, 9, 13]);
   });
 
   it("stays silent for a clean Compose file", () => {
@@ -1171,18 +1170,82 @@ describe("Monorepo workspaces (v0.6.0)", () => {
     }
   });
 
-  it("warns on inline depends_on mappings in Docker Compose", () => {
+  it("keeps depends_on conditions as edge labels", () => {
+    const compose = [
+      "services:",
+      "  api:",
+      "    image: node",
+      "    depends_on:",
+      "      db:",
+      "        condition: service_healthy",
+      "        restart: false",
+      "      migrate:",
+      '        condition: "service_completed_successfully"',
+      "      cache: { condition: service_healthy, required: true }",
+      "      events: { condition: service_started }",
+      "      auth:",
+      "        condition: service_started",
+      "  worker:",
+      "    image: node",
+      "    depends_on: [db, cache]",
+      "  db:",
+      "    image: postgres",
+      "  migrate:",
+      "    image: flyway",
+      "  cache:",
+      "    image: redis",
+      "  events:",
+      "    image: rabbitmq",
+      "  auth:",
+      "    image: keycloak",
+    ].join("\n");
+    const { source, warnings } = convertComposeWithWarnings(compose);
+    assert.deepEqual(warnings, []);
+    const labels = [...source.matchAll(/^(\w+ -> \w+) "([^"]*)"/gm)].map((m) => `${m[1]}: ${m[2]}`);
+    assert.deepEqual(labels, [
+      "api -> db: healthy",
+      "api -> migrate: completed successfully",
+      "api -> cache: healthy",
+      "api -> events: events",
+      "api -> auth: depends_on",
+      "worker -> db: depends_on",
+      "worker -> cache: cache",
+    ]);
+    assert.match(compileDiagram(source).svg, /completed successfully/);
+  });
+
+  it("CLI import --strict accepts mapped conditions and refuses unknown ones", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wirepulse-condition-"));
+    const run = (condition: string) => {
+      const file = path.join(dir, "compose.yaml");
+      fs.writeFileSync(
+        file,
+        `services:\n  api:\n    image: node\n    depends_on:\n      db: { condition: ${condition} }\n  db:\n    image: postgres\n`
+      );
+      return spawnSync(process.execPath, [path.resolve("dist/cli.js"), "import", file, "-o", path.join(dir, "out.wp"), "--strict"], { encoding: "utf8" });
+    };
+    try {
+      assert.equal(run("service_healthy").status, 0);
+      const refused = run("service_ready");
+      assert.equal(refused.status, 1);
+      assert.match(refused.stderr, /5.*`condition`/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("warns on inline depends_on options that the diagram cannot show", () => {
     const yaml = `
 services:
   api:
     image: node:22
     depends_on:
-      db: { condition: service_healthy }
+      db: { condition: service_healthy, restart: true }
   db:
     image: postgres:16
 `;
     const { warnings } = convertComposeWithWarnings(yaml);
-    assert.ok(warnings.some((w) => w.line === 6 && /Inline `depends_on` options for `db`/.test(w.message)));
+    assert.ok(warnings.some((w) => w.line === 6 && /`depends_on` option `restart`/.test(w.message)));
   });
 
   it("detects root package.json and workspaces past the 600-entry tree slice", async () => {

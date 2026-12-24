@@ -5,6 +5,8 @@ export interface ComposeService {
   image?: string;
   ports: string[];
   dependsOn: string[];
+  /** Edge labels for dependencies whose `condition` is more than "started", by service name. */
+  dependencyLabels?: Map<string, string>;
   volumes: string[];
   networks: string[];
 }
@@ -38,6 +40,19 @@ const IMAGE_RULES: Array<{
   { pattern: /minio|s3|localstack/i, icon: "storage", color: "amber", role: "Object Storage", group: "data" },
   { pattern: /elasticsearch|opensearch|qdrant|meilisearch/i, icon: "search", color: "cyan", role: "Search Index", group: "data" },
 ];
+
+/** `depends_on` conditions that say more than "started", and the edge label for each. */
+const CONDITION_LABELS = new Map([
+  ["service_healthy", "healthy"],
+  ["service_completed_successfully", "completed successfully"],
+]);
+
+/** Long-form `depends_on` options that mean the same as leaving them out. */
+const DEFAULT_DEPENDENCY_OPTIONS = new Map([
+  ["condition", "service_started"],
+  ["restart", "false"],
+  ["required", "true"],
+]);
 
 function sanitizeId(raw: string): string {
   const cleaned = raw.replace(/[^a-zA-Z0-9_]/g, "_").replace(/^_+/, "");
@@ -173,9 +188,23 @@ export function parseDockerCompose(
   const warn = (message: string): void => {
     warnings.push({ line: lineNo, message, source: lines[lineNo - 1].trim() });
   };
+  let dependency: string | null = null;
   const addDependency = (name: string): void => {
+    dependency = name;
     current?.dependsOn.push(name);
     dependencyRefs.push({ name, line: lineNo, source: lines[lineNo - 1].trim() });
+  };
+
+  // Keep a condition as an edge label; report options that change behavior but have no place in the diagram.
+  const readDependencyOption = (entry: string): void => {
+    const option = /^([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(entry);
+    const value = option ? stripQuotes(option[2]) : "";
+    const label = option?.[1] === "condition" ? CONDITION_LABELS.get(value) : undefined;
+    if (label && current && dependency !== null) {
+      (current.dependencyLabels ??= new Map()).set(dependency, label);
+    } else if (!option || DEFAULT_DEPENDENCY_OPTIONS.get(option[1]) !== value) {
+      warn(`\`depends_on\` option \`${option ? option[1] : entry}\` is not represented in the diagram`);
+    }
   };
 
   // `include` may appear before or after `services:`, so scan every line.
@@ -254,7 +283,12 @@ export function parseDockerCompose(
             if (mapMatch) {
               add(mapMatch[1]);
               const rest = mapMatch[2].trim();
-              if (section === "depends_on" && rest && !/^&\S+$/.test(rest)) {
+              const inline = /^\{(.*)\}$/.exec(rest);
+              if (section === "depends_on" && inline) {
+                for (const part of inline[1].split(",")) {
+                  if (part.trim()) readDependencyOption(part.trim());
+                }
+              } else if (section === "depends_on" && rest && !/^&\S+$/.test(rest)) {
                 warn(`Inline \`depends_on\` options for \`${mapMatch[1]}\` are not represented in the diagram`);
               }
               continue;
@@ -262,16 +296,10 @@ export function parseDockerCompose(
           }
           // Nested long-form keys are dropped; report the ones that change behavior.
           if (section === "depends_on") {
-            const option = /^([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(clean);
-            const isDefault =
-              option &&
-              ({ condition: "service_started", restart: "false", required: "true" } as Record<string, string>)[
-                option[1]
-              ] === stripQuotes(option[2]);
             if (indent === dependsOnChildIndent) {
               warn("Unparsed `depends_on` entry ignored");
-            } else if (!isDefault) {
-              warn(`\`depends_on\` option \`${option ? option[1] : clean}\` is not represented in the diagram`);
+            } else {
+              readDependencyOption(clean);
             }
           }
           continue;
@@ -543,7 +571,9 @@ export function convertComposeWithWarnings(
       if (!depId) continue;
       const depEntry = classified.find((c) => c.id === depId);
       const flow = depEntry?.meta.icon === "bolt" ? "dash" : depEntry?.meta.icon === "queue" ? "pulse" : "packet";
-      const label = depEntry?.meta.icon === "bolt" ? "cache" : depEntry?.meta.icon === "queue" ? "events" : "depends_on";
+      const label =
+        svc.dependencyLabels?.get(dep) ??
+        (depEntry?.meta.icon === "bolt" ? "cache" : depEntry?.meta.icon === "queue" ? "events" : "depends_on");
       edges.push(`${id} -> ${depId} "${label}" flow=${flow} color=${depEntry?.meta.color || meta.color}`);
     }
   }
