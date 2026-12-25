@@ -206,9 +206,17 @@ export function handleMcpRequest(req: JsonRpcRequest): JsonRpcResponse | null {
 
       if (typeof args.outPath === "string" && args.outPath.trim()) {
         const resolved = path.resolve(args.outPath);
-        const dir = path.dirname(resolved);
-        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(resolved, res.svg, "utf8");
+        try {
+          const dir = path.dirname(resolved);
+          if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+          fs.writeFileSync(resolved, res.svg, "utf8");
+        } catch (err) {
+          return {
+            jsonrpc: "2.0",
+            id,
+            result: toolText(`Error: ${err instanceof Error ? err.message : String(err)}`, true),
+          };
+        }
         return {
           jsonrpc: "2.0",
           id,
@@ -245,7 +253,15 @@ export function handleMcpRequest(req: JsonRpcRequest): JsonRpcResponse | null {
             result: toolText(`Error: File not found: ${resolved}`, true),
           };
         }
-        svgText = fs.readFileSync(resolved, "utf8");
+        try {
+          svgText = fs.readFileSync(resolved, "utf8");
+        } catch (err) {
+          return {
+            jsonrpc: "2.0",
+            id,
+            result: toolText(`Error: ${err instanceof Error ? err.message : String(err)}`, true),
+          };
+        }
       }
       const extracted = extractSourceFromSvg(svgText);
       if (extracted === null) {
@@ -285,12 +301,9 @@ export function startMcpServer(): void {
   rl.on("line", (line) => {
     const trimmed = line.trim();
     if (!trimmed) return;
+    let parsed: unknown;
     try {
-      const req = JSON.parse(trimmed) as JsonRpcRequest;
-      const res = handleMcpRequest(req);
-      if (res) {
-        process.stdout.write(`${JSON.stringify(res)}\n`);
-      }
+      parsed = JSON.parse(trimmed);
     } catch (err) {
       const errorRes: JsonRpcResponse = {
         jsonrpc: "2.0",
@@ -299,6 +312,41 @@ export function startMcpServer(): void {
           code: -32700,
           message: `Parse error: ${err instanceof Error ? err.message : String(err)}`,
         },
+      };
+      process.stdout.write(`${JSON.stringify(errorRes)}\n`);
+      return;
+    }
+
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed) ||
+      typeof (parsed as { method?: unknown }).method !== "string"
+    ) {
+      const invalidRes: JsonRpcResponse = {
+        jsonrpc: "2.0",
+        id: null,
+        error: {
+          code: -32600,
+          message: "Invalid Request",
+        },
+      };
+      process.stdout.write(`${JSON.stringify(invalidRes)}\n`);
+      return;
+    }
+
+    const req = parsed as JsonRpcRequest;
+    const reqId = req.id ?? null;
+    try {
+      const res = handleMcpRequest(req);
+      if (res) {
+        process.stdout.write(`${JSON.stringify(res)}\n`);
+      }
+    } catch (err) {
+      const errorRes: JsonRpcResponse = {
+        jsonrpc: "2.0",
+        id: reqId,
+        result: toolText(`Error: ${err instanceof Error ? err.message : String(err)}`, true),
       };
       process.stdout.write(`${JSON.stringify(errorRes)}\n`);
     }

@@ -683,6 +683,77 @@ describe("Self-contained SVGs & MCP server (v0.4.0)", () => {
     assert.ok(missingResult.content[0].text.includes("does-not-exist"));
     assert.ok(missingResult.content[0].text.includes(TEMPLATES[0].id));
   });
+
+  it("reports tool IO errors with request id, returns -32700 only for bad JSON, -32600 for non-requests, and keeps serving", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wp-mcp-io-"));
+    try {
+      const input = [
+        "{bad json",
+        "null",
+        "42",
+        "{}",
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 7,
+          method: "tools/call",
+          params: { name: "compile_diagram", arguments: { source: "a -> b", outPath: tmpDir } },
+        }),
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 8,
+          method: "tools/call",
+          params: { name: "extract_source", arguments: { filePath: tmpDir } },
+        }),
+        JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/list" }),
+      ].join("\n") + "\n";
+
+      const cliPath = path.resolve("dist", "cli.js");
+      const proc = spawnSync(process.execPath, [cliPath, "mcp"], {
+        input,
+        encoding: "utf8",
+      });
+      assert.equal(proc.status, 0, proc.stderr);
+
+      const responses = proc.stdout
+        .trim()
+        .split(/\r?\n/)
+        .map((line) => JSON.parse(line) as {
+          id: number | null;
+          error?: { code: number; message: string };
+          result?: { isError?: boolean; content?: Array<{ text: string }>; tools?: Array<{ name: string }> };
+        });
+
+      assert.equal(responses.length, 7);
+
+      // Malformed JSON -> -32700 Parse error
+      assert.equal(responses[0].id, null);
+      assert.equal(responses[0].error?.code, -32700);
+
+      // Valid JSON that is not a request object -> -32600 Invalid Request
+      for (const idx of [1, 2, 3]) {
+        assert.equal(responses[idx].id, null);
+        assert.equal(responses[idx].error?.code, -32600);
+      }
+
+      // compile_diagram write failure (outPath is a directory) -> isError with id 7
+      assert.equal(responses[4].id, 7);
+      assert.equal(responses[4].error, undefined);
+      assert.equal(responses[4].result?.isError, true);
+      assert.match(responses[4].result?.content?.[0].text ?? "", /Error:/);
+
+      // extract_source read failure (filePath is a directory) -> isError with id 8
+      assert.equal(responses[5].id, 8);
+      assert.equal(responses[5].error, undefined);
+      assert.equal(responses[5].result?.isError, true);
+      assert.match(responses[5].result?.content?.[0].text ?? "", /Error:/);
+
+      // Server continues handling requests after all failures
+      assert.equal(responses[6].id, 9);
+      assert.ok((responses[6].result?.tools?.length ?? 0) > 0);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("Docker Compose importer & stack-card preset (v0.5.0)", () => {
