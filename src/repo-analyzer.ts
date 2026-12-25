@@ -221,7 +221,7 @@ export function generateWirepulseFromSnapshot(
 
   // Fallback Core Engine if this is a library/compiler/CLI repo (like wirepulse itself!)
   if (!components.some((c) => c.layer === "core")) {
-    const hasParser = hasFileMatching(lowerFiles, /parser|lexer|ast/);
+    const hasParser = hasFileMatching(lowerFiles, /parser|lexer|(?:^|[/\\._-])ast(?:$|[/\\._-])/);
     const hasRenderer = hasFileMatching(lowerFiles, /render|compiler|generator|builder/);
     if (hasParser && hasRenderer) {
       addComp({ id: "parser", label: "DSL / AST Parser", sublabel: "Lexer & Validation", icon: "code", color: "violet", layer: "core", pulse: true });
