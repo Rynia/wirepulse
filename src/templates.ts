@@ -92,6 +92,34 @@ argo -> prod "rollout" flow=pulse color=emerald
 `,
   },
   {
+    id: "rag",
+    name: "AI RAG Pipeline",
+    description: "Embed a question, retrieve matching passages and stream a grounded answer to the client",
+    source: `title: AI RAG Pipeline
+subtitle: The original question and retrieved passages meet at the language model
+theme: auto
+direction: LR
+speed: normal
+
+node client "User / Client" sub="Chat session" icon=user color=cyan col=0 row=0
+node api "API Gateway" sub="Query routing" icon=server color=cyan col=1 row=0
+node embed "Embedding Service" sub="Query encoder" icon=cpu color=blue col=2 row=0
+node db "Vector DB" sub="Indexed passages" icon=database color=blue col=3 row=0
+node retrieve "Retrieval" sub="Top matches" icon=search color=violet col=3 row=1
+node llm "LLM Engine" sub="Grounded generation" icon=sparkles color=violet col=1 row=1
+node stream "Response Stream" sub="Server-sent events" icon=globe color=emerald col=0 row=1
+
+client -> api "ask" flow=packet color=cyan
+api -> embed "text" flow=packet color=blue
+embed -> db "vector" flow=packet color=blue
+db -> retrieve "hits" flow=dash color=violet
+retrieve -> llm "context" flow=packet color=violet
+api -> llm "question" flow=dash color=cyan
+llm -> stream "tokens" flow=packet color=emerald packets=3
+stream -> client "SSE" flow=packet color=emerald packets=3
+`,
+  },
+  {
     id: "rag-pipeline",
     name: "RAG & Hybrid Search",
     description: "Document ingestion, chunking, hybrid BM25 + vector retrieval, and reranked LLM generation",
