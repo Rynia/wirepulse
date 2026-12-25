@@ -458,6 +458,56 @@ flowchart LR
     assert.equal(compiled.validation.githubSafe, true);
     assert.ok(compiled.svg.includes("API Gateway"));
   });
+
+  it("parses compact arrows without spaces and strips trailing semicolons", () => {
+    const mmd = `
+flowchart LR
+A[Web]-->B[API];
+B-->|query|C[(DB)]
+api-gateway-->db;
+D[Standalone];
+`;
+    const { source, warnings } = convertMermaidWithWarnings(mmd);
+    assert.deepEqual(warnings, []);
+    assert.ok(source.includes('node A "Web"'));
+    assert.ok(source.includes('node B "API"'));
+    assert.ok(source.includes('node C "DB"'));
+    assert.ok(source.includes("A -> B"));
+    assert.ok(source.includes('B -> C "query"'));
+    assert.ok(source.includes("api-gateway -> db"));
+    assert.ok(source.includes('node D "Standalone"'));
+  });
+
+  it("supports all arrow styles without surrounding spaces", () => {
+    const mmd = `
+flowchart LR
+A-->B
+B--->C
+C==>D
+D-.->E
+E---F
+F<-->G
+G<==>H
+H<-.->I
+`;
+    const { source, warnings } = convertMermaidWithWarnings(mmd);
+    assert.deepEqual(warnings, []);
+    for (const edge of ["A -> B", "B -> C", "C -> D", "D -> E", "E -> F", "F <-> G", "G <-> H", "H <-> I"]) {
+      assert.ok(source.includes(edge), `missing edge ${edge} in:\n${source}`);
+    }
+  });
+
+  it("preserves arrows and semicolons inside quoted or bracketed labels", () => {
+    const mmd = `
+flowchart LR
+A["a --> b; c"]-->B["d;e"];
+`;
+    const { source, warnings } = convertMermaidWithWarnings(mmd);
+    assert.deepEqual(warnings, []);
+    assert.ok(source.includes('node A "a --> b; c"'));
+    assert.ok(source.includes('node B "d;e"'));
+    assert.ok(source.includes("A -> B"));
+  });
 });
 
 describe("Repo analyzer", () => {

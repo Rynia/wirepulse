@@ -139,10 +139,104 @@ function escapeQuote(s: string): string {
 }
 
 const ARROW_RE = /<-->|<==>|<-\.->|-->|==>|-\.->|---/;
+const EDGE_ARROWS = ["<-->", "<==>", "<-.->", "--->", "-->", "==>", "-.->", "---"] as const;
+
+interface TopLevelEdgeMatch {
+  fromRaw: string;
+  toRaw: string;
+  arrow: string;
+  edgeLabel?: string;
+}
+
+/** Find the first edge arrow at top level (outside quotes and node label brackets). */
+function parseTopLevelEdge(line: string): TopLevelEdgeMatch | null {
+  let quote: '"' | "'" | null = null;
+  let square = 0;
+  let paren = 0;
+  let brace = 0;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === quote && line[i - 1] !== "\\") quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "[") {
+      square++;
+      continue;
+    }
+    if (ch === "]" && square > 0) {
+      square--;
+      continue;
+    }
+    if (ch === "(") {
+      paren++;
+      continue;
+    }
+    if (ch === ")" && paren > 0) {
+      paren--;
+      continue;
+    }
+    if (ch === "{") {
+      brace++;
+      continue;
+    }
+    if (ch === "}" && brace > 0) {
+      brace--;
+      continue;
+    }
+    if (square > 0 || paren > 0 || brace > 0) continue;
+
+    // Inline label forms: A -- label --> B, A -. label .-> B, A == label ==> B
+    if (i > 0 && /\s/.test(line[i - 1])) {
+      const rest = line.slice(i);
+      const mInline = /^(?:--\s+(.+?)\s+-->|-\.\s+(.+?)\s+\.->|==\s+(.+?)\s+==>)\s*(.+)$/.exec(rest);
+      if (mInline) {
+        const fromRaw = line.slice(0, i).trim();
+        const toRaw = mInline[4].trim();
+        if (fromRaw && toRaw) {
+          return {
+            fromRaw,
+            toRaw,
+            arrow: mInline[2] ? "-.->" : mInline[3] ? "==>" : "-->",
+            edgeLabel: (mInline[1] || mInline[2] || mInline[3] || "").trim().replace(/^["']|["']$/g, ""),
+          };
+        }
+      }
+    }
+
+    for (const arrow of EDGE_ARROWS) {
+      if (!line.startsWith(arrow, i)) continue;
+      const fromRaw = line.slice(0, i).trim();
+      const after = line.slice(i + arrow.length).trim();
+      if (!fromRaw || !after) continue;
+      if (after.startsWith("|")) {
+        const close = after.indexOf("|", 1);
+        if (close > 1) {
+          const toRaw = after.slice(close + 1).trim();
+          if (toRaw) {
+            return {
+              fromRaw,
+              toRaw,
+              arrow,
+              edgeLabel: after.slice(1, close).trim().replace(/^["']|["']$/g, ""),
+            };
+          }
+        }
+      }
+      return { fromRaw, toRaw: after, arrow };
+    }
+  }
+  return null;
+}
 
 /** True when an arrow remains outside node labels, i.e. a chained `A --> B --> C`. */
 function hasExtraArrow(token: string): boolean {
-  const bare = token.replace(/"[^"]*"|\[[^\]]*\]|\([^)]*\)|\{[^}]*\}/g, "");
+  const bare = token.replace(/"[^"]*"|'[^']*'|\[[^\]]*\]|\([^)]*\)|\{[^}]*\}/g, "");
   return ARROW_RE.test(bare);
 }
 
@@ -228,7 +322,7 @@ export function convertMermaidWithWarnings(
     if (rawLine.trim().startsWith("%%{")) {
       warn("Mermaid init directive ignored");
     }
-    const line = rawLine.replace(/%%.*$/, "").trim();
+    const line = rawLine.replace(/%%.*$/, "").trim().replace(/\s*;+\s*$/, "").trim();
     if (!line) continue;
 
     // Skip Mermaid styling / classDef directives
@@ -276,44 +370,9 @@ export function convertMermaidWithWarnings(
     // 1) A -->|label| B   or A -.->|label| B  or A ==>|label| B  or A <-->|label| B
     // 2) A -- label --> B or A -. label .-> B or A == label ==> B
     // 3) A --> B          or A -.-> B         or A ==> B         or A <--> B
-    let matchedEdge = false;
-
-    const pipeEdgeRe =
-      /^(.+?)\s+(<-->|<==>|<-.->|-->|--->|==>|-.->|---)\s*\|([^|]+)\|\s*(.+)$/;
-    const inlineLabelRe =
-      /^(.+?)\s+(?:--\s+(.+?)\s+-->|-\.\s+(.+?)\s+\.->|==\s+(.+?)\s+==>)\s*(.+)$/;
-    const plainEdgeRe =
-      /^(.+?)\s+(<-->|<==>|<-.->|-->|--->|==>|-.->|---)\s+(.+)$/;
-
-    let fromRaw = "";
-    let toRaw = "";
-    let edgeLabel: string | undefined;
-    let arrow = "-->";
-
-    const mPipe = pipeEdgeRe.exec(line);
-    const mInline = !mPipe ? inlineLabelRe.exec(line) : null;
-    const mPlain = !mPipe && !mInline ? plainEdgeRe.exec(line) : null;
-
-    if (mPipe) {
-      fromRaw = mPipe[1];
-      arrow = mPipe[2];
-      edgeLabel = mPipe[3].trim().replace(/^["']|["']$/g, "");
-      toRaw = mPipe[4];
-      matchedEdge = true;
-    } else if (mInline) {
-      fromRaw = mInline[1];
-      edgeLabel = (mInline[2] || mInline[3] || mInline[4] || "").trim().replace(/^["']|["']$/g, "");
-      arrow = mInline[3] ? "-.->" : mInline[4] ? "==>" : "-->";
-      toRaw = mInline[5];
-      matchedEdge = true;
-    } else if (mPlain) {
-      fromRaw = mPlain[1];
-      arrow = mPlain[2];
-      toRaw = mPlain[3];
-      matchedEdge = true;
-    }
-
-    if (matchedEdge) {
+    const edgeMatch = parseTopLevelEdge(line);
+    if (edgeMatch) {
+      const { fromRaw, toRaw, arrow, edgeLabel } = edgeMatch;
       // Support chained `A & B --> C` splits
       const fromParts = fromRaw.split(/\s*&\s*/).filter(Boolean);
       const toParts = toRaw.split(/\s*&\s*/).filter(Boolean);
