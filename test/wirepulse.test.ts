@@ -222,6 +222,173 @@ b -> c
     assert.ok(g1.x + g1.width > nodeA.x + nodeA.width);
   });
 
+
+  // The generated paths use integer pairs in M/L/C commands. Cubic control
+  // points are included: their convex hull bounds the whole animated path.
+  function pathPoints(pathD: string): [number, number][] {
+    const values = pathD.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
+    const points: [number, number][] = [];
+    for (let i = 0; i < values.length; i += 2) points.push([values[i], values[i + 1]]);
+    return points;
+  }
+
+  function labelBox(edge: ReturnType<typeof layoutDiagram>["edges"][number]) {
+    const halfWidth = Math.max(44, Math.ceil(edge.edge.label!.length * 6.4) + 16) / 2;
+    return {
+      left: edge.labelX - halfWidth,
+      right: edge.labelX + halfWidth,
+      top: edge.labelY - 10,
+      bottom: edge.labelY + 10,
+    };
+  }
+
+  function assertContained(layout: ReturnType<typeof layoutDiagram>) {
+    for (const edge of layout.edges) {
+      const points = pathPoints(edge.pathD);
+      assert.deepEqual(pathPoints(edge.reversePathD), points.slice().reverse());
+      for (const [x, y] of points) {
+        assert.ok(x >= 0 && x <= layout.width, `path x=${x} outside canvas`);
+        assert.ok(y >= layout.headerHeight && y <= layout.height, `path y=${y} outside canvas`);
+      }
+      if (edge.edge.label) {
+        const box = labelBox(edge);
+        assert.ok(box.left >= 0 && box.right <= layout.width, "label outside canvas horizontally");
+        assert.ok(box.top >= layout.headerHeight && box.bottom <= layout.height, "label outside canvas vertically");
+      }
+    }
+  }
+
+  for (const direction of ["LR", "TB"]) {
+    for (const curve of ["smooth", "ortho", "straight"]) {
+      it(`routes ${direction} ${curve} self-loops outside the node with readable labels`, () => {
+        const { spec, errors } = parseDiagram(`
+title: Retry loop
+direction: ${direction}
+node a "A"
+a <-> a "${"long retry ".repeat(12).trim()}" curve=${curve} flow=packet
+`);
+        assert.deepEqual(errors, []);
+        const layout = layoutDiagram(spec);
+        const node = layout.nodes[0];
+        const edge = layout.edges[0];
+        const points = pathPoints(edge.pathD);
+        const box = labelBox(edge);
+        assert.notDeepEqual(points[0], points.at(-1));
+        assert.ok(points.length > 2, "a loop needs a path outside the card");
+        if (direction === "LR") {
+          const bottom = node.y + node.height;
+          assert.ok(points.every(([, y]) => y >= bottom));
+          assert.ok(points.some(([, y]) => y > bottom + 20));
+          assert.ok(box.top > bottom);
+        } else {
+          const right = node.x + node.width;
+          assert.ok(points.every(([x]) => x >= right));
+          assert.ok(points.some(([x]) => x > right + 20));
+          assert.ok(box.left > right);
+        }
+        assertContained(layout);
+        const svg = renderSvg(spec);
+        assert.ok(svg.includes(`path="${edge.pathD}"`), "forward animation uses the loop");
+        assert.ok(svg.includes(`path="${edge.reversePathD}"`), "reverse animation uses the loop");
+        assert.equal(validateSvg(svg).githubSafe, true);
+      });
+
+      it(`separates ${direction} ${curve} reciprocal paths and labels`, () => {
+        const { spec, errors } = parseDiagram(`
+title: Request and response
+direction: ${direction}
+node a "A"
+node b "B"
+a -> b "request with a longer label" curve=${curve} flow=packet
+b -> a "response label" curve=${curve} flow=packet
+`);
+        assert.deepEqual(errors, []);
+        const layout = layoutDiagram(spec);
+        const [forward, reverse] = layout.edges;
+        assert.notEqual(forward.pathD, reverse.reversePathD);
+        assert.notDeepEqual([forward.startX, forward.startY], [reverse.endX, reverse.endY]);
+        assert.notDeepEqual([forward.endX, forward.endY], [reverse.startX, reverse.startY]);
+        const a = labelBox(forward);
+        const b = labelBox(reverse);
+        assert.ok(a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top,
+          "reciprocal label rectangles overlap");
+        for (const box of [a, b]) {
+          for (const node of layout.nodes) {
+            assert.ok(box.right < node.x || box.left > node.x + node.width ||
+              box.bottom < node.y || box.top > node.y + node.height,
+              "reciprocal label hidden under a node");
+          }
+        }
+        assertContained(layout);
+        const svg = renderSvg(spec);
+        assert.ok(svg.includes(`path="${forward.pathD}"`));
+        assert.ok(svg.includes(`path="${reverse.pathD}"`));
+        assert.equal(validateSvg(svg).githubSafe, true);
+      });
+    }
+  }
+
+
+  it("sets separate orthogonal middle bends for diagonal reciprocal edges", () => {
+    for (const direction of ["LR", "TB"]) {
+      const positions = direction === "LR" ? "x=480 y=210" : "x=130 y=380";
+      const { spec, errors } = parseDiagram(`
+title: Diagonal
+direction: ${direction}
+node a "A" x=48 y=108
+node b "B" ${positions}
+a -> b "request" curve=ortho
+b -> a "response" curve=ortho
+`);
+      assert.deepEqual(errors, []);
+      const layout = layoutDiagram(spec);
+      const [a, b] = layout.edges.map((e) => pathPoints(e.pathD));
+      const axis = direction === "LR" ? 0 : 1;
+      assert.notEqual(a[1][axis], b[1][axis], "overlapping middle bend");
+      assert.equal(a[1][axis], a[2][axis]);
+      assert.equal(b[1][axis], b[2][axis]);
+      assertContained(layout);
+    }
+  });
+
+  it("leaves room for multiple self-loop labels before another automatic cross-axis slot", () => {
+    for (const direction of ["LR", "TB"]) {
+      const { spec, errors } = parseDiagram(`
+title: Nested loops
+direction: ${direction}
+node a "A"
+node b "B"
+a -> a "first retry" curve=smooth
+a -> a "second retry" curve=ortho
+`);
+      assert.deepEqual(errors, []);
+      const layout = layoutDiagram(spec);
+      const [first, second] = layout.edges.map(labelBox);
+      const neighbor = layout.nodes[1];
+      if (direction === "LR") {
+        assert.ok(first.bottom < second.top);
+        assert.ok(second.bottom < neighbor.y);
+      } else {
+        assert.ok(first.right < second.left);
+        assert.ok(second.right < neighbor.x);
+      }
+      assertContained(layout);
+    }
+  });
+
+  it("keeps ordinary edges and isolated bidirectional arrows on the existing route", () => {
+    const { spec } = parseDiagram(`
+node a "A"
+node b "B"
+a <-> b "request" curve=smooth
+`);
+    const { width, height, edges: [edge] } = layoutDiagram(spec);
+    assert.deepEqual([width, height], [616, 284]);
+    assert.equal(edge.pathD, "M 252 74 C 304 74, 312 74, 364 74");
+    assert.equal(edge.reversePathD, "M 364 74 C 312 74, 304 74, 252 74");
+    assert.deepEqual([edge.labelX, edge.labelY], [308, 74]);
+  });
+
   it("supports top-to-bottom (TB) layout direction", () => {
     const { spec } = parseDiagram(`
 direction: TB
