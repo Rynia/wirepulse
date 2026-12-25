@@ -116,17 +116,43 @@ function parsePortEntryField(port: PendingPort, entry: string): boolean {
   return true;
 }
 
+function splitTopLevelColons(spec: string): string[] {
+  const parts: string[] = [];
+  let cur = "";
+  let depth = 0;
+  for (const ch of spec) {
+    if (ch === "{") depth++;
+    else if (ch === "}" && depth > 0) depth--;
+    if (ch === ":" && depth === 0) {
+      parts.push(cur);
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  parts.push(cur);
+  return parts;
+}
+
+function resolvePortInterpolation(segment: string): string {
+  const match = /^\$\{[A-Za-z_][A-Za-z0-9_]*(?::-|-)([^}]+)\}$/.exec(segment);
+  return match ? match[1] : segment;
+}
+
 function extractHostPort(portSpec: string): string | undefined {
   const withoutProto = portSpec.trim().replace(/\/(tcp|udp|sctp)$/i, "");
   // Handle IPv6 host binding like [::1]:8080:80
-  const ipv6Match = /^\[[^\]]+\]:([^:]+):[^:]+$/.exec(withoutProto);
-  if (ipv6Match) return ipv6Match[1];
-  const parts = withoutProto.split(":");
-  if (parts.length >= 3) {
-    // e.g. 127.0.0.1:8080:80 -> 8080
-    return parts[parts.length - 2];
+  if (withoutProto.startsWith("[")) {
+    const closeBracket = withoutProto.indexOf("]");
+    if (closeBracket !== -1 && withoutProto[closeBracket + 1] === ":") {
+      const rest = splitTopLevelColons(withoutProto.slice(closeBracket + 2));
+      if (rest.length >= 2) return resolvePortInterpolation(rest[rest.length - 2]) || undefined;
+    }
   }
-  return parts[0] || undefined;
+  const parts = splitTopLevelColons(withoutProto);
+  const raw = parts.length >= 3 ? parts[parts.length - 2] : parts[0];
+  if (!raw) return undefined;
+  return resolvePortInterpolation(raw) || undefined;
 }
 
 /**
