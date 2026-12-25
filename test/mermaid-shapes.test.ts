@@ -28,3 +28,28 @@ flowchart LR
   assert.match(dsl, /node d "Ready\?"/);
   assert.match(dsl, /node b "Badge"/);
 });
+
+test("parses arrows without surrounding spaces and strips trailing semicolons", () => {
+  const dsl = convertMermaidToWirepulse(`
+flowchart LR;
+  api[API]-->db[(Postgres)];
+  api-->|auth|cache[Redis];
+  api--->worker[Worker];
+  client[Browser]<-->api;
+  worker-.->queue[SQS];
+  endNode[Done];
+`);
+  assert.match(dsl, /node api "API"/);
+  assert.match(dsl, /node db "Postgres"/);
+  assert.match(dsl, /node cache "Redis"/);
+  assert.match(dsl, /node worker "Worker"/);
+  assert.match(dsl, /node client "Browser"/);
+  assert.match(dsl, /node queue "SQS"/);
+  assert.match(dsl, /node endNode "Done"/);
+  assert.doesNotMatch(dsl, /;/);
+  assert.match(dsl, /api -> db flow=packet/);
+  assert.match(dsl, /api -> cache "auth" flow=packet/);
+  assert.match(dsl, /api -> worker flow=packet/);
+  assert.match(dsl, /client <-> api flow=packet/);
+  assert.match(dsl, /worker -> queue flow=dash/);
+});

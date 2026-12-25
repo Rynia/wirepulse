@@ -140,7 +140,7 @@ function escapeQuote(s: string): string {
   return s.replace(/"/g, '\\"');
 }
 
-const ARROW_RE = /<-->|<==>|<-\.->|-->|==>|-\.->|---/;
+const ARROW_RE = /<-->|<==>|<-.->|--->|-->|==>|-.->|---/;
 
 /** True when an arrow remains outside node labels, i.e. a chained `A --> B --> C`. */
 function hasExtraArrow(token: string): boolean {
@@ -230,7 +230,7 @@ export function convertMermaidWithWarnings(
     if (rawLine.trim().startsWith("%%{")) {
       warn("Mermaid init directive ignored");
     }
-    const line = rawLine.replace(/%%.*$/, "").trim();
+    const line = rawLine.replace(/%%.*$/, "").trim().replace(/;+$/, "").trim();
     if (!line) continue;
 
     // Skip Mermaid styling / classDef directives
@@ -281,11 +281,11 @@ export function convertMermaidWithWarnings(
     let matchedEdge = false;
 
     const pipeEdgeRe =
-      /^(.+?)\s+(<-->|<==>|<-.->|-->|--->|==>|-.->|---)\s*\|([^|]+)\|\s*(.+)$/;
+      /^(.+?)\s*(<-->|<==>|<-.->|--->|-->|==>|-.->|---)\s*\|([^|]+)\|\s*(.+)$/;
     const inlineLabelRe =
-      /^(.+?)\s+(?:--\s+(.+?)\s+-->|-\.\s+(.+?)\s+\.->|==\s+(.+?)\s+==>)\s*(.+)$/;
+      /^(.+?)\s*(?:--\s+(.+?)\s+-->|-\.\s+(.+?)\s+\.->|==\s+(.+?)\s+==>)\s*(.+)$/;
     const plainEdgeRe =
-      /^(.+?)\s+(<-->|<==>|<-.->|-->|--->|==>|-.->|---)\s+(.+)$/;
+      /^(.+?)\s*(<-->|<==>|<-.->|--->|-->|==>|-.->|---)\s*(.+)$/;
 
     let fromRaw = "";
     let toRaw = "";
