@@ -57,12 +57,20 @@ function parseBool(val: string | undefined): boolean {
 }
 
 /**
- * Tokenize a single DSL line preserving quoted strings and key="quoted value" pairs.
+ * Scan a DSL line, keeping decoded tokens and their original source spans.
  */
-function tokenizeLine(line: string): string[] {
-  const tokens: string[] = [];
+function scanLineTokens(line: string) {
+  const tokens: Array<{ value: string; start: number; end: number }> = [];
   let current = "";
+  let start = -1;
   let quote: '"' | "'" | null = null;
+
+  const finishToken = (end: number) => {
+    if (start === -1) return;
+    tokens.push({ value: current, start, end });
+    current = "";
+    start = -1;
+  };
 
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
@@ -80,29 +88,34 @@ function tokenizeLine(line: string): string[] {
     }
 
     if (ch === "#") {
+      finishToken(i);
       break;
     }
 
-    if (ch === '"' || ch === "'") {
-      quote = ch;
+    if (/\s/.test(ch)) {
+      finishToken(i);
       continue;
     }
 
-    if (/\s/.test(ch)) {
-      if (current.length > 0) {
-        tokens.push(current);
-        current = "";
-      }
+    if (start === -1) start = i;
+    if (ch === '"' || ch === "'") {
+      quote = ch;
       continue;
     }
 
     current += ch;
   }
 
-  if (current.length > 0) {
-    tokens.push(current);
-  }
-  return tokens;
+  finishToken(line.length);
+  return { tokens, closed: quote === null };
+}
+
+function tokenizeLine(line: string): string[] {
+  return scanLineTokens(line).tokens.map((token) => token.value).filter(Boolean);
+}
+
+function attributeKey(token: string): string | undefined {
+  return /^([a-zA-Z_][a-zA-Z0-9_-]*)=/.exec(token)?.[1].toLowerCase();
 }
 
 function splitKeyValues(tokens: string[]): {
@@ -113,17 +126,51 @@ function splitKeyValues(tokens: string[]): {
   const attrs: Record<string, string> = {};
 
   for (const tok of tokens) {
-    const eqIdx = tok.indexOf("=");
-    if (eqIdx > 0 && /^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(tok.slice(0, eqIdx))) {
-      const k = tok.slice(0, eqIdx).toLowerCase();
-      const v = tok.slice(eqIdx + 1);
-      attrs[k] = v;
+    const key = attributeKey(tok);
+    if (key !== undefined) {
+      attrs[key] = tok.slice(key.length + 1);
     } else {
       positionals.push(tok);
     }
   }
 
   return { positionals, attrs };
+}
+
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function jsonCollection(
+  obj: Record<string, unknown>,
+  key: "groups" | "nodes" | "edges",
+  errors: ParseError[],
+): unknown[] {
+  const value = obj[key];
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    errors.push({ line: 1, message: `${key} must be an array.` });
+    return [];
+  }
+  return value;
+}
+
+function storeNode(spec: DiagramSpec, nodes: Map<string, DiagramNode>, node: DiagramNode): void {
+  const existing = nodes.get(node.id);
+  if (existing) {
+    Object.assign(existing, node);
+  } else {
+    spec.nodes.push(node);
+    nodes.set(node.id, node);
+  }
+}
+
+function ensureEdgeNodes(spec: DiagramSpec, nodes: Map<string, DiagramNode>, from: string, to: string): void {
+  for (const id of [from, to]) {
+    if (!nodes.has(id)) {
+      storeNode(spec, nodes, { id, label: id, icon: "box", color: "slate" });
+    }
+  }
 }
 
 function parseJsonDiagram(raw: string): ParseResult {
@@ -149,57 +196,61 @@ function parseJsonDiagram(raw: string): ParseResult {
       spec.speed = parseSpeed(obj.speed) ?? "normal";
     }
 
-    if (Array.isArray(obj.groups)) {
-      for (const g of obj.groups as Record<string, unknown>[]) {
-        if (typeof g?.id === "string") {
-          spec.groups.push({
-            id: g.id,
-            label: typeof g.label === "string" ? g.label : g.id,
-            color: parseAccent(typeof g.color === "string" ? g.color : undefined, "slate"),
-          });
-        }
+    const nodes = new Map<string, DiagramNode>();
+
+    for (const [index, g] of jsonCollection(obj, "groups", errors).entries()) {
+      if (!isJsonRecord(g) || typeof g.id !== "string" || !g.id.trim()) {
+        errors.push({ line: 1, message: `groups[${index}] must be an object with a non-empty id.` });
+        continue;
       }
+      spec.groups.push({
+        id: g.id,
+        label: typeof g.label === "string" ? g.label : g.id,
+        color: parseAccent(typeof g.color === "string" ? g.color : undefined, "slate"),
+      });
     }
 
-    if (Array.isArray(obj.nodes)) {
-      for (const n of obj.nodes as Record<string, unknown>[]) {
-        if (typeof n?.id === "string") {
-          spec.nodes.push({
-            id: n.id,
-            label: typeof n.label === "string" ? n.label : n.id,
-            sublabel: typeof n.sublabel === "string" ? n.sublabel : typeof n.sub === "string" ? n.sub : undefined,
-            icon: typeof n.icon === "string" ? n.icon : "box",
-            color: parseAccent(typeof n.color === "string" ? n.color : undefined, "cyan"),
-            badge: typeof n.badge === "string" ? n.badge : undefined,
-            group: typeof n.group === "string" ? n.group : undefined,
-            pulse: Boolean(n.pulse),
-            col: typeof n.col === "number" ? n.col : undefined,
-            row: typeof n.row === "number" ? n.row : undefined,
-            x: typeof n.x === "number" ? n.x : undefined,
-            y: typeof n.y === "number" ? n.y : undefined,
-          });
-        }
+    for (const [index, n] of jsonCollection(obj, "nodes", errors).entries()) {
+      if (!isJsonRecord(n) || typeof n.id !== "string" || !n.id.trim()) {
+        errors.push({ line: 1, message: `nodes[${index}] must be an object with a non-empty id.` });
+        continue;
       }
+      storeNode(spec, nodes, {
+        id: n.id,
+        label: typeof n.label === "string" ? n.label : n.id,
+        sublabel: typeof n.sublabel === "string" ? n.sublabel : typeof n.sub === "string" ? n.sub : undefined,
+        icon: typeof n.icon === "string" ? n.icon : "box",
+        color: parseAccent(typeof n.color === "string" ? n.color : undefined, "cyan"),
+        badge: typeof n.badge === "string" ? n.badge : undefined,
+        group: typeof n.group === "string" ? n.group : undefined,
+        pulse: Boolean(n.pulse),
+        col: typeof n.col === "number" ? n.col : undefined,
+        row: typeof n.row === "number" ? n.row : undefined,
+        x: typeof n.x === "number" ? n.x : undefined,
+        y: typeof n.y === "number" ? n.y : undefined,
+      });
     }
 
-    if (Array.isArray(obj.edges)) {
-      let idx = 0;
-      for (const e of obj.edges as Record<string, unknown>[]) {
-        if (typeof e?.from === "string" && typeof e?.to === "string") {
-          spec.edges.push({
-            id: typeof e.id === "string" ? e.id : `edge-${idx++}`,
-            from: e.from,
-            to: e.to,
-            label: typeof e.label === "string" ? e.label : undefined,
-            flow: parseFlow(typeof e.flow === "string" ? e.flow : undefined),
-            speed: parseSpeed(typeof e.speed === "string" ? e.speed : undefined),
-            color: typeof e.color === "string" ? parseAccent(e.color) : undefined,
-            bidir: Boolean(e.bidir),
-            packets: typeof e.packets === "number" ? Math.max(1, Math.min(4, Math.round(e.packets))) : undefined,
-            curve: parseCurve(typeof e.curve === "string" ? e.curve : undefined),
-          });
-        }
+    let idx = 0;
+    for (const [index, e] of jsonCollection(obj, "edges", errors).entries()) {
+      if (!isJsonRecord(e) || typeof e.from !== "string" || !e.from.trim() ||
+          typeof e.to !== "string" || !e.to.trim()) {
+        errors.push({ line: 1, message: `edges[${index}] must be an object with non-empty from and to.` });
+        continue;
       }
+      spec.edges.push({
+        id: typeof e.id === "string" ? e.id : `edge-${idx++}`,
+        from: e.from,
+        to: e.to,
+        label: typeof e.label === "string" ? e.label : undefined,
+        flow: parseFlow(typeof e.flow === "string" ? e.flow : undefined),
+        speed: parseSpeed(typeof e.speed === "string" ? e.speed : undefined),
+        color: typeof e.color === "string" ? parseAccent(e.color) : undefined,
+        bidir: Boolean(e.bidir),
+        packets: typeof e.packets === "number" ? Math.max(1, Math.min(4, Math.round(e.packets))) : undefined,
+        curve: parseCurve(typeof e.curve === "string" ? e.curve : undefined),
+      });
+      ensureEdgeNodes(spec, nodes, e.from, e.to);
     }
   } catch (err) {
     errors.push({
@@ -346,14 +397,7 @@ export function parseDiagram(source: string): ParseResult {
         y: y !== undefined && !Number.isNaN(y) ? y : undefined,
       };
 
-      if (nodeMap.has(id)) {
-        // Update existing implicitly created or duplicated node
-        const existing = nodeMap.get(id)!;
-        Object.assign(existing, node);
-      } else {
-        spec.nodes.push(node);
-        nodeMap.set(id, node);
-      }
+      storeNode(spec, nodeMap, node);
       continue;
     }
 
@@ -389,19 +433,7 @@ export function parseDiagram(source: string): ParseResult {
 
       spec.edges.push(edge);
 
-      // Auto-create implicit nodes if referenced before declaration
-      for (const nodeId of [from, to]) {
-        if (!nodeMap.has(nodeId)) {
-          const implicit: DiagramNode = {
-            id: nodeId,
-            label: nodeId,
-            icon: "box",
-            color: "slate",
-          };
-          spec.nodes.push(implicit);
-          nodeMap.set(nodeId, implicit);
-        }
-      }
+      ensureEdgeNodes(spec, nodeMap, from, to);
       continue;
     }
 
@@ -424,27 +456,43 @@ export function updateNodeGridInSource(
   col: number,
   row: number
 ): string {
-  const escapedId = nodeId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const nodeRe = new RegExp(`^(\\s*node\\s+${escapedId}\\b.*)$`, "m");
-  const match = nodeRe.exec(source);
-  if (!match) return source;
+  // Keep newline separators (including mixed LF/CRLF) out of the line edit.
+  const lines = source.split(/(\r?\n)/);
+  for (let i = 0; i < lines.length; i += 2) {
+    const line = lines[i];
+    const { tokens, closed } = scanLineTokens(line);
+    const [head, ...args] = tokens.filter((token) => token.value !== "");
+    if (!closed || head?.value.toLowerCase() !== "node") continue;
+    const id = args.find((token) => attributeKey(token.value) === undefined);
+    if (id?.value !== nodeId) continue;
 
-  let line = match[1];
-  line = line.replace(/\s+at=-?\d+,-?\d+/g, "");
-  line = line.replace(/\s+x=-?\d+(?:\.\d+)?/g, "");
-  line = line.replace(/\s+y=-?\d+(?:\.\d+)?/g, "");
+    let updated = "";
+    let end = 0;
+    let hasCol = false;
+    let hasRow = false;
+    for (const token of tokens) {
+      const raw = line.slice(token.start, token.end);
+      // Match the parser's decoded keys, but leave non-coordinate spans untouched.
+      const key = attributeKey(token.value);
+      if (key !== "at" && key !== "x" && key !== "y") {
+        updated += line.slice(end, token.start);
+        if (key === "col" || key === "row") {
+          const spelling = attributeKey(raw) === key ? raw.slice(0, key.length) : key;
+          updated += `${spelling}=${key === "col" ? col : row}`;
+          if (key === "col") hasCol = true;
+          else hasRow = true;
+        } else {
+          updated += raw;
+        }
+      }
+      end = token.end;
+    }
 
-  if (/\bcol=-?\d+/.test(line)) {
-    line = line.replace(/\bcol=-?\d+/, `col=${col}`);
-  } else {
-    line += ` col=${col}`;
+    if (!hasCol) updated += ` col=${col}`;
+    if (!hasRow) updated += ` row=${row}`;
+    lines[i] = updated + line.slice(end); // Preserve trailing whitespace and comment.
+    return lines.join("");
   }
 
-  if (/\brow=-?\d+/.test(line)) {
-    line = line.replace(/\brow=-?\d+/, `row=${row}`);
-  } else {
-    line += ` row=${row}`;
-  }
-
-  return source.replace(nodeRe, line);
+  return source;
 }

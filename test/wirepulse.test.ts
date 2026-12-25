@@ -13,6 +13,7 @@ import {
   convertMermaidWithWarnings,
   extractSourceFromSvg,
   generateWirepulseFromSnapshot,
+  getTemplateById,
   handleMcpRequest,
   isDockerComposeSource,
   isMermaidSource,
@@ -76,6 +77,46 @@ api <-> db "SQL" flow=dash curve=ortho
     assert.equal(spec.nodes[2].row, 0);
   });
 
+  it("merges JSON nodes and creates undeclared edge endpoints like the DSL", () => {
+    const { spec, errors } = parseDiagram(JSON.stringify({
+      nodes: [{ id: "api", label: "Old" }, { id: "api", label: "API" }],
+      edges: [{ from: "api", to: "db" }, { from: "db", to: "cache" }],
+    }));
+    assert.deepEqual(errors, []);
+    assert.deepEqual(spec.nodes.map(({ id, label, icon, color }) => ({ id, label, icon, color })), [
+      { id: "api", label: "API", icon: "box", color: "cyan" },
+      { id: "db", label: "db", icon: "box", color: "slate" },
+      { id: "cache", label: "cache", icon: "box", color: "slate" },
+    ]);
+    assert.deepEqual(spec.edges.map(({ from, to }) => [from, to]), [["api", "db"], ["db", "cache"]]);
+    const svg = renderSvg(spec);
+    assert.match(svg, /data-node-id="db"/);
+    assert.match(svg, /data-node-id="cache"/);
+    assert.equal((svg.match(/class="wp-edge" /g) ?? []).length, 2);
+    assert.equal(validateSvg(svg).githubSafe, true);
+  });
+
+  it("reports malformed JSON entries by collection and index without dropping valid entries", () => {
+    const { spec, errors } = parseDiagram(JSON.stringify({
+      groups: [null, { id: "team" }, { label: "Missing" }],
+      nodes: [{ id: "api" }, {}, 42],
+      edges: [{ from: "api", to: "db" }, { from: "api" }, null],
+    }));
+    assert.deepEqual(errors.map(({ message }) => message.match(/(?:groups|nodes|edges)\[\d+\]/)?.[0]), [
+      "groups[0]", "groups[2]", "nodes[1]", "nodes[2]", "edges[1]", "edges[2]",
+    ]);
+    assert.deepEqual(spec.groups.map(({ id }) => id), ["team"]);
+    assert.deepEqual(spec.nodes.map(({ id }) => id), ["api", "db"]);
+    assert.equal(spec.edges.length, 1);
+  });
+
+  it("reports JSON collections that are not arrays", () => {
+    const { errors } = parseDiagram(JSON.stringify({ groups: {}, nodes: "api", edges: null }));
+    assert.deepEqual(errors.map(({ message }) => message), [
+      "groups must be an array.", "nodes must be an array.", "edges must be an array.",
+    ]);
+  });
+
   it("parses JSON diagram specs cleanly", () => {
     const json = JSON.stringify({
       title: "JSON Spec",
@@ -99,6 +140,67 @@ api <-> db "SQL" flow=dash curve=ortho
     assert.ok(updated1.includes('node api "API Gateway" icon=shield color=violet col=2 row=1'));
     const updated2 = updateNodeGridInSource(updated1, "db", 3, 2);
     assert.ok(updated2.includes('node db "DB" col=3 row=2'));
+  });
+
+  it("moves only the exact node id and preserves dollar sequences, comments, and CRLF", () => {
+    const gateway = 'node api-gateway "Gateway" col=1 row=0';
+    const api = '  node api "API $& $$ $1" sub="col=1"';
+    const comment = '\t # keep col=7 row=8 at=1,2 x=3 y=4 $&';
+    const src = `${gateway}\r\n${api}${comment}\r\napi -> api-gateway\r\n`;
+    const updated = updateNodeGridInSource(src, "api", 2, 1);
+    assert.equal(updated, `${gateway}\r\n${api} col=2 row=1${comment}\r\napi -> api-gateway\r\n`);
+
+    const { spec, errors } = parseDiagram(updated);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(spec.nodes.map(({ id, col, row }) => [id, col, row]), [
+      ["api-gateway", 1, 0], ["api", 2, 1],
+    ]);
+    assert.equal(spec.nodes[1].label, "API $& $$ $1");
+    assert.equal(spec.nodes[1].sublabel, "col=1");
+  });
+
+  it("leaves coordinate-like text inside both quote styles alone, including escaped quotes", () => {
+    const prefix = String.raw`node api "API \" # at=1,2 x=3 y=4 col=5 row=6" sub='it\'s # col=1 row=2' custom-col=8`;
+    const src = `${prefix} row=4# tail\n`;
+    assert.equal(updateNodeGridInSource(src, "api", 2, 1), `${prefix} row=1 col=2# tail\n`);
+  });
+
+  it("replaces grid coordinates and clears alternate and absolute positioning attributes", () => {
+    const src = '\tNODE api color=cyan COL=-3 x=1e2 row=5.5 at=-1,2 y=-.5 icon=server';
+    const updated = updateNodeGridInSource(src, "api", 2, 1);
+    assert.equal(updated, '\tNODE api color=cyan COL=2 row=1 icon=server');
+    const { spec, errors } = parseDiagram(updated);
+    assert.deepEqual(errors, []);
+    const { col, row, x, y } = spec.nodes[0];
+    assert.deepEqual([col, row, x, y], [2, 1, undefined, undefined]);
+  });
+
+  it("updates later quoted coordinate keys that the parser treats as attributes", () => {
+    const src = 'node api col=1 "col"=7 row=0';
+    const { spec, errors } = parseDiagram(updateNodeGridInSource(src, "api", 2, 1));
+    assert.deepEqual(errors, []);
+    const { col, row } = spec.nodes[0];
+    assert.deepEqual([col, row], [2, 1]);
+  });
+
+  it("clears decoded positioning aliases without changing other source text", () => {
+    const prefix = String.raw`node api "API \" $& $$ $1" sub='it\'s # at=9,8'`;
+    const src = `# header\r\n${prefix} 'r'ow=7 "at=9,8" 'X'=30 y"=40"\t# tail\nnode db\r\n`;
+    const updated = updateNodeGridInSource(src, "api", 2, 1);
+    const { spec, errors } = parseDiagram(updated);
+    assert.deepEqual(errors, []);
+    const { col, row, x, y } = spec.nodes[0];
+    assert.deepEqual([col, row, x, y], [2, 1, undefined, undefined]);
+    assert.equal(updated, `# header\r\n${prefix} row=1 col=2\t# tail\nnode db\r\n`);
+  });
+
+  it("matches ids containing punctuation literally and leaves unmatched source unchanged", () => {
+    const src = 'node api.v2-extra col=8\nnode api.v2+ "API"\r\n# node api\napi -> api.v2+';
+    assert.equal(updateNodeGridInSource(src, "api", 2, 1), src);
+    assert.equal(
+      updateNodeGridInSource(src, "api.v2+", 2, 1),
+      'node api.v2-extra col=8\nnode api.v2+ "API" col=2 row=1\r\n# node api\napi -> api.v2+',
+    );
   });
 
   it("reports line-numbered syntax diagnostics on unknown lines", () => {
@@ -407,6 +509,16 @@ mid -> bot
 });
 
 describe("renderSvg & validateSvg", () => {
+  it("routes the original question and retrieved context to the RAG model before streaming", () => {
+    const rag = getTemplateById("rag");
+    assert.ok(rag);
+    const { spec } = parseDiagram(rag.source);
+    const inputs = spec.edges.filter((edge) => edge.to === "llm").map((edge) => edge.from);
+    assert.deepEqual(inputs.sort(), ["api", "retrieve"]);
+    assert.ok(spec.edges.some((edge) => edge.from === "llm" && edge.to === "stream"));
+    assert.ok(spec.edges.some((edge) => edge.from === "stream" && edge.to === "client"));
+  });
+
   it("compiles all built-in templates into GitHub-CSP-safe zero-JS animated SVGs", () => {
     for (const tpl of TEMPLATES) {
       const { svg, errors, validation } = compileDiagram(tpl.source);
@@ -849,6 +961,77 @@ describe("Self-contained SVGs & MCP server (v0.4.0)", () => {
     assert.equal(missingResult.isError, true);
     assert.ok(missingResult.content[0].text.includes("does-not-exist"));
     assert.ok(missingResult.content[0].text.includes(TEMPLATES[0].id));
+  });
+
+  it("reports tool IO errors with request id, returns -32700 only for bad JSON, -32600 for non-requests, and keeps serving", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "wp-mcp-io-"));
+    try {
+      const input = [
+        "{bad json",
+        "null",
+        "42",
+        "{}",
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 7,
+          method: "tools/call",
+          params: { name: "compile_diagram", arguments: { source: "a -> b", outPath: tmpDir } },
+        }),
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 8,
+          method: "tools/call",
+          params: { name: "extract_source", arguments: { filePath: tmpDir } },
+        }),
+        JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/list" }),
+      ].join("\n") + "\n";
+
+      const cliPath = path.resolve("dist", "cli.js");
+      const proc = spawnSync(process.execPath, [cliPath, "mcp"], {
+        input,
+        encoding: "utf8",
+      });
+      assert.equal(proc.status, 0, proc.stderr);
+
+      const responses = proc.stdout
+        .trim()
+        .split(/\r?\n/)
+        .map((line) => JSON.parse(line) as {
+          id: number | null;
+          error?: { code: number; message: string };
+          result?: { isError?: boolean; content?: Array<{ text: string }>; tools?: Array<{ name: string }> };
+        });
+
+      assert.equal(responses.length, 7);
+
+      // Malformed JSON -> -32700 Parse error
+      assert.equal(responses[0].id, null);
+      assert.equal(responses[0].error?.code, -32700);
+
+      // Valid JSON that is not a request object -> -32600 Invalid Request
+      for (const idx of [1, 2, 3]) {
+        assert.equal(responses[idx].id, null);
+        assert.equal(responses[idx].error?.code, -32600);
+      }
+
+      // compile_diagram write failure (outPath is a directory) -> isError with id 7
+      assert.equal(responses[4].id, 7);
+      assert.equal(responses[4].error, undefined);
+      assert.equal(responses[4].result?.isError, true);
+      assert.match(responses[4].result?.content?.[0].text ?? "", /Error:/);
+
+      // extract_source read failure (filePath is a directory) -> isError with id 8
+      assert.equal(responses[5].id, 8);
+      assert.equal(responses[5].error, undefined);
+      assert.equal(responses[5].result?.isError, true);
+      assert.match(responses[5].result?.content?.[0].text ?? "", /Error:/);
+
+      // Server continues handling requests after all failures
+      assert.equal(responses[6].id, 9);
+      assert.ok((responses[6].result?.tools?.length ?? 0) > 0);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
 
