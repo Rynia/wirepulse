@@ -107,11 +107,13 @@ function parseNodeToken(token: string): {
 } {
   const trimmed = token.trim();
 
-  // Match shapes: id[(Label)], id([Label]), id((Label)), id{Label}, id[Label], id(Label)
+  // Match shapes: id[(Label)], id([Label]), id(((Label))), id((Label)), id[[Label]], id{{Label}}, id{Label}, id[Label], id(Label)
   const patterns: Array<{ re: RegExp; hint: "db" | "decision" | "circle" | "default" }> = [
     { re: /^([a-zA-Z0-9_-]+)\[\((.+?)\)\]$/, hint: "db" },
     { re: /^([a-zA-Z0-9_-]+)\(\[(.+?)\]\)$/, hint: "default" },
+    { re: /^([a-zA-Z0-9_-]+)\(\(\((.+?)\)\)\)$/, hint: "circle" },
     { re: /^([a-zA-Z0-9_-]+)\(\((.+?)\)\)$/, hint: "circle" },
+    { re: /^([a-zA-Z0-9_-]+)\[\[(.+?)\]\]$/, hint: "default" },
     { re: /^([a-zA-Z0-9_-]+)\{\{(.+?)\}\}$/, hint: "decision" },
     { re: /^([a-zA-Z0-9_-]+)\{(.+?)\}$/, hint: "decision" },
     { re: /^([a-zA-Z0-9_-]+)\[(.+?)\]$/, hint: "default" },
