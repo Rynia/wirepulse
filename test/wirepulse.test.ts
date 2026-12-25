@@ -141,6 +141,67 @@ api <-> db "SQL" flow=dash curve=ortho
     assert.ok(updated2.includes('node db "DB" col=3 row=2'));
   });
 
+  it("moves only the exact node id and preserves dollar sequences, comments, and CRLF", () => {
+    const gateway = 'node api-gateway "Gateway" col=1 row=0';
+    const api = '  node api "API $& $$ $1" sub="col=1"';
+    const comment = '\t # keep col=7 row=8 at=1,2 x=3 y=4 $&';
+    const src = `${gateway}\r\n${api}${comment}\r\napi -> api-gateway\r\n`;
+    const updated = updateNodeGridInSource(src, "api", 2, 1);
+    assert.equal(updated, `${gateway}\r\n${api} col=2 row=1${comment}\r\napi -> api-gateway\r\n`);
+
+    const { spec, errors } = parseDiagram(updated);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(spec.nodes.map(({ id, col, row }) => [id, col, row]), [
+      ["api-gateway", 1, 0], ["api", 2, 1],
+    ]);
+    assert.equal(spec.nodes[1].label, "API $& $$ $1");
+    assert.equal(spec.nodes[1].sublabel, "col=1");
+  });
+
+  it("leaves coordinate-like text inside both quote styles alone, including escaped quotes", () => {
+    const prefix = String.raw`node api "API \" # at=1,2 x=3 y=4 col=5 row=6" sub='it\'s # col=1 row=2' custom-col=8`;
+    const src = `${prefix} row=4# tail\n`;
+    assert.equal(updateNodeGridInSource(src, "api", 2, 1), `${prefix} row=1 col=2# tail\n`);
+  });
+
+  it("replaces grid coordinates and clears alternate and absolute positioning attributes", () => {
+    const src = '\tNODE api color=cyan COL=-3 x=1e2 row=5.5 at=-1,2 y=-.5 icon=server';
+    const updated = updateNodeGridInSource(src, "api", 2, 1);
+    assert.equal(updated, '\tNODE api color=cyan COL=2 row=1 icon=server');
+    const { spec, errors } = parseDiagram(updated);
+    assert.deepEqual(errors, []);
+    const { col, row, x, y } = spec.nodes[0];
+    assert.deepEqual([col, row, x, y], [2, 1, undefined, undefined]);
+  });
+
+  it("updates later quoted coordinate keys that the parser treats as attributes", () => {
+    const src = 'node api col=1 "col"=7 row=0';
+    const { spec, errors } = parseDiagram(updateNodeGridInSource(src, "api", 2, 1));
+    assert.deepEqual(errors, []);
+    const { col, row } = spec.nodes[0];
+    assert.deepEqual([col, row], [2, 1]);
+  });
+
+  it("clears decoded positioning aliases without changing other source text", () => {
+    const prefix = String.raw`node api "API \" $& $$ $1" sub='it\'s # at=9,8'`;
+    const src = `# header\r\n${prefix} 'r'ow=7 "at=9,8" 'X'=30 y"=40"\t# tail\nnode db\r\n`;
+    const updated = updateNodeGridInSource(src, "api", 2, 1);
+    const { spec, errors } = parseDiagram(updated);
+    assert.deepEqual(errors, []);
+    const { col, row, x, y } = spec.nodes[0];
+    assert.deepEqual([col, row, x, y], [2, 1, undefined, undefined]);
+    assert.equal(updated, `# header\r\n${prefix} row=1 col=2\t# tail\nnode db\r\n`);
+  });
+
+  it("matches ids containing punctuation literally and leaves unmatched source unchanged", () => {
+    const src = 'node api.v2-extra col=8\nnode api.v2+ "API"\r\n# node api\napi -> api.v2+';
+    assert.equal(updateNodeGridInSource(src, "api", 2, 1), src);
+    assert.equal(
+      updateNodeGridInSource(src, "api.v2+", 2, 1),
+      'node api.v2-extra col=8\nnode api.v2+ "API" col=2 row=1\r\n# node api\napi -> api.v2+',
+    );
+  });
+
   it("reports line-numbered syntax diagnostics on unknown lines", () => {
     const { errors } = parseDiagram("theme: unknown-theme\nbogus statement here");
     assert.equal(errors.length, 2);

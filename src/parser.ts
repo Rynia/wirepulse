@@ -57,12 +57,20 @@ function parseBool(val: string | undefined): boolean {
 }
 
 /**
- * Tokenize a single DSL line preserving quoted strings and key="quoted value" pairs.
+ * Scan a DSL line, keeping decoded tokens and their original source spans.
  */
-function tokenizeLine(line: string): string[] {
-  const tokens: string[] = [];
+function scanLineTokens(line: string) {
+  const tokens: Array<{ value: string; start: number; end: number }> = [];
   let current = "";
+  let start = -1;
   let quote: '"' | "'" | null = null;
+
+  const finishToken = (end: number) => {
+    if (start === -1) return;
+    tokens.push({ value: current, start, end });
+    current = "";
+    start = -1;
+  };
 
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
@@ -80,29 +88,34 @@ function tokenizeLine(line: string): string[] {
     }
 
     if (ch === "#") {
+      finishToken(i);
       break;
     }
 
-    if (ch === '"' || ch === "'") {
-      quote = ch;
+    if (/\s/.test(ch)) {
+      finishToken(i);
       continue;
     }
 
-    if (/\s/.test(ch)) {
-      if (current.length > 0) {
-        tokens.push(current);
-        current = "";
-      }
+    if (start === -1) start = i;
+    if (ch === '"' || ch === "'") {
+      quote = ch;
       continue;
     }
 
     current += ch;
   }
 
-  if (current.length > 0) {
-    tokens.push(current);
-  }
-  return tokens;
+  finishToken(line.length);
+  return { tokens, closed: quote === null };
+}
+
+function tokenizeLine(line: string): string[] {
+  return scanLineTokens(line).tokens.map((token) => token.value).filter(Boolean);
+}
+
+function attributeKey(token: string): string | undefined {
+  return /^([a-zA-Z_][a-zA-Z0-9_-]*)=/.exec(token)?.[1].toLowerCase();
 }
 
 function splitKeyValues(tokens: string[]): {
@@ -113,11 +126,9 @@ function splitKeyValues(tokens: string[]): {
   const attrs: Record<string, string> = {};
 
   for (const tok of tokens) {
-    const eqIdx = tok.indexOf("=");
-    if (eqIdx > 0 && /^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(tok.slice(0, eqIdx))) {
-      const k = tok.slice(0, eqIdx).toLowerCase();
-      const v = tok.slice(eqIdx + 1);
-      attrs[k] = v;
+    const key = attributeKey(tok);
+    if (key !== undefined) {
+      attrs[key] = tok.slice(key.length + 1);
     } else {
       positionals.push(tok);
     }
@@ -445,27 +456,43 @@ export function updateNodeGridInSource(
   col: number,
   row: number
 ): string {
-  const escapedId = nodeId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const nodeRe = new RegExp(`^(\\s*node\\s+${escapedId}\\b.*)$`, "m");
-  const match = nodeRe.exec(source);
-  if (!match) return source;
+  // Keep newline separators (including mixed LF/CRLF) out of the line edit.
+  const lines = source.split(/(\r?\n)/);
+  for (let i = 0; i < lines.length; i += 2) {
+    const line = lines[i];
+    const { tokens, closed } = scanLineTokens(line);
+    const [head, ...args] = tokens.filter((token) => token.value !== "");
+    if (!closed || head?.value.toLowerCase() !== "node") continue;
+    const id = args.find((token) => attributeKey(token.value) === undefined);
+    if (id?.value !== nodeId) continue;
 
-  let line = match[1];
-  line = line.replace(/\s+at=-?\d+,-?\d+/g, "");
-  line = line.replace(/\s+x=-?\d+(?:\.\d+)?/g, "");
-  line = line.replace(/\s+y=-?\d+(?:\.\d+)?/g, "");
+    let updated = "";
+    let end = 0;
+    let hasCol = false;
+    let hasRow = false;
+    for (const token of tokens) {
+      const raw = line.slice(token.start, token.end);
+      // Match the parser's decoded keys, but leave non-coordinate spans untouched.
+      const key = attributeKey(token.value);
+      if (key !== "at" && key !== "x" && key !== "y") {
+        updated += line.slice(end, token.start);
+        if (key === "col" || key === "row") {
+          const spelling = attributeKey(raw) === key ? raw.slice(0, key.length) : key;
+          updated += `${spelling}=${key === "col" ? col : row}`;
+          if (key === "col") hasCol = true;
+          else hasRow = true;
+        } else {
+          updated += raw;
+        }
+      }
+      end = token.end;
+    }
 
-  if (/\bcol=-?\d+/.test(line)) {
-    line = line.replace(/\bcol=-?\d+/, `col=${col}`);
-  } else {
-    line += ` col=${col}`;
+    if (!hasCol) updated += ` col=${col}`;
+    if (!hasRow) updated += ` row=${row}`;
+    lines[i] = updated + line.slice(end); // Preserve trailing whitespace and comment.
+    return lines.join("");
   }
 
-  if (/\brow=-?\d+/.test(line)) {
-    line = line.replace(/\brow=-?\d+/, `row=${row}`);
-  } else {
-    line += ` row=${row}`;
-  }
-
-  return source.replace(nodeRe, line);
+  return source;
 }
