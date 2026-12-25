@@ -14,6 +14,8 @@ type MovableBlock = { nodes: DiagramNode[]; slots: number[] };
 
 const GAP_X = 112;
 const GAP_Y = 52;
+const LABEL_HEIGHT = 20;
+const LABEL_GAP = 2;
 const PAD_X = 48;
 const PAD_TOP = 36;
 const PAD_BOTTOM = 44;
@@ -213,7 +215,8 @@ export function layoutDiagram(spec: DiagramSpec): LayoutResult {
   const horizontalGap = [...reciprocalEdges].reduce(
     (gap, edge) => Math.max(gap, edgeLabelHalfWidth(edge) * 2 + 32), GAP_X
   );
-  const mainGap = isTB ? GAP_Y : horizontalGap;
+  const verticalGap = reciprocalLabelVerticalGap(reciprocalEdges);
+  const mainGap = isTB ? verticalGap : horizontalGap;
   const layerSizes = new Map<number, number>();
   for (const layer of sortedLayers) {
     const extents = layerBuckets
@@ -238,7 +241,7 @@ export function layoutDiagram(spec: DiagramSpec): LayoutResult {
     ? Math.max(...[...sizes.values()].map((s) => (isTB ? s.width : s.height)))
     : defaultCrossSize;
   const { loopDepths, loopClearance } = planSelfLoops(spec.edges, isTB);
-  const crossStep = slotSize + Math.max(isTB ? horizontalGap : GAP_Y, loopClearance);
+  const crossStep = slotSize + Math.max(isTB ? horizontalGap : verticalGap, loopClearance);
   const mainStep =
     (layerSizes.size
       ? [...layerSizes.values()].reduce((a, b) => a + b, 0) / layerSizes.size
@@ -547,6 +550,87 @@ function findReciprocalEdges(edges: DiagramEdge[]): Set<DiagramEdge> {
   ));
 }
 
+function reciprocalLabelVerticalGap(reciprocalEdges: Set<DiagramEdge>): number {
+  const counts = new Map<string, Map<string, number>>();
+  let gap = GAP_Y;
+  for (const edge of reciprocalEdges) {
+    if (!edge.label) continue;
+    const targets = counts.get(edge.from) ?? new Map<string, number>();
+    const count = (targets.get(edge.to) ?? 0) + 1;
+    targets.set(edge.to, count);
+    counts.set(edge.from, targets);
+    // Vertical routes can stack their wider pills along the gap instead
+    // of moving them far from the paths. Leave a small margin at both ends.
+    gap = Math.max(gap, count * (LABEL_HEIGHT + LABEL_GAP) - LABEL_GAP + 8);
+  }
+  return gap;
+}
+
+function staggerParallelReciprocalLabels(
+  edges: LayoutEdge[], nodes: Map<string, LayoutNode>, reciprocalEdges: Set<DiagramEdge>
+): void {
+  const lanes = new Map<string, Map<string, LayoutEdge[]>>();
+  for (const routed of edges) {
+    const { edge } = routed;
+    if (!edge.label || !reciprocalEdges.has(edge)) continue;
+    const targets = lanes.get(edge.from) ?? new Map<string, LayoutEdge[]>();
+    const lane = targets.get(edge.to) ?? [];
+    lane.push(routed);
+    targets.set(edge.to, lane);
+    lanes.set(edge.from, targets);
+  }
+
+  for (const [from, targets] of lanes) {
+    for (const [to, lane] of targets) {
+      if (lane.length < 2) continue;
+      const src = nodes.get(from)!;
+      const dst = nodes.get(to)!;
+      const srcCx = src.x + src.width / 2;
+      const srcCy = src.y + src.height / 2;
+      const dstCx = dst.x + dst.width / 2;
+      const dstCy = dst.y + dst.height / 2;
+      const dx = dstCx - srcCx;
+      const dy = dstCy - srcCy;
+      const horizontal = Math.abs(dx) >= Math.abs(dy) * 0.75;
+      const sign = (horizontal ? dx : dy) >= 0 ? 1 : -1;
+      if (!horizontal) {
+        const gapStart = dy >= 0 ? src.y + src.height : dst.y + dst.height;
+        const gapEnd = dy >= 0 ? dst.y : src.y;
+        const step = LABEL_HEIGHT + LABEL_GAP;
+        const stackHeight = lane.length * step - LABEL_GAP;
+        if (gapEnd - gapStart >= stackHeight + 8) {
+          // Keep wide labels on their side of a vertical pair, but stagger
+          // them along the paths where the space between the cards permits.
+          const first = Math.round((gapStart + gapEnd - (lane.length - 1) * step) / 2);
+          for (let i = 0; i < lane.length; i++) {
+            lane[i].labelY = first + step * (sign > 0 ? i : lane.length - 1 - i);
+          }
+          continue;
+        }
+      }
+      const axis = horizontal ? "labelY" : "labelX";
+      const center = sign * (horizontal ? (srcCy + dstCy) / 2 : (srcCx + dstCx) / 2);
+      const halfExtents = lane.map((item) => horizontal ? LABEL_HEIGHT / 2 : edgeLabelHalfWidth(item.edge));
+      const natural = lane.map((item) => sign * item[axis]);
+      const minFirst = center + halfExtents[0] + LABEL_GAP;
+      const positions = [Math.max(natural[0], minFirst)];
+      for (let i = 1; i < lane.length; i++) {
+        const separation = Math.ceil(halfExtents[i - 1] + halfExtents[i] + LABEL_GAP);
+        positions.push(Math.max(natural[i], positions[i - 1] + separation));
+      }
+
+      // Pack this direction's pills on their own side of the centerline,
+      // then move inward together as far as possible to keep them near
+      // their paths. Ports and motion paths remain on the node faces.
+      const meanShift = positions.reduce((sum, value, i) => sum + value - natural[i], 0) / lane.length;
+      const shift = Math.min(meanShift, positions[0] - minFirst);
+      for (let i = 0; i < lane.length; i++) {
+        lane[i][axis] = Math.round(sign * (positions[i] - shift));
+      }
+    }
+  }
+}
+
 function routeDiagramEdges(
   edges: DiagramEdge[],
   nodes: Map<string, LayoutNode>,
@@ -585,17 +669,24 @@ function routeDiagramEdges(
         );
     const { bounds, ...routed } = route;
     if (isLoop || reciprocal) {
-      const halfWidth = edgeLabelHalfWidth(edge);
-      const extent = edge.label ? unionBounds(bounds, {
-        minX: routed.labelX - halfWidth,
-        maxX: routed.labelX + halfWidth,
-        minY: routed.labelY - 10,
-        maxY: routed.labelY + 10,
-      }) : bounds;
-      specialBounds = specialBounds ? unionBounds(specialBounds, extent) : extent;
+      specialBounds = specialBounds ? unionBounds(specialBounds, bounds) : bounds;
     }
     const color: AccentColor = edge.color ?? src.node.color ?? "cyan";
     layoutEdges.push({ edge, ...routed, color });
+  }
+
+  staggerParallelReciprocalLabels(layoutEdges, nodes, reciprocalEdges);
+  for (const routed of layoutEdges) {
+    const { edge } = routed;
+    if (!edge.label || (edge.from !== edge.to && !reciprocalEdges.has(edge))) continue;
+    const halfWidth = edgeLabelHalfWidth(edge);
+    const extent = {
+      minX: routed.labelX - halfWidth,
+      maxX: routed.labelX + halfWidth,
+      minY: routed.labelY - LABEL_HEIGHT / 2,
+      maxY: routed.labelY + LABEL_HEIGHT / 2,
+    };
+    specialBounds = specialBounds ? unionBounds(specialBounds, extent) : extent;
   }
   return { edges: layoutEdges, specialBounds };
 }

@@ -431,6 +431,110 @@ b -> a "response label" curve=${curve} flow=packet
   }
 
 
+  for (const direction of ["LR", "TB"]) {
+    for (const curve of ["smooth", "ortho", "straight"]) {
+      it(`staggers ${direction} ${curve} labels on parallel reciprocal edges`, () => {
+        const { spec, errors } = parseDiagram(`
+title: Parallel requests
+direction: ${direction}
+node a "A"
+node b "B"
+a -> b "one" curve=${curve}
+a -> b "two" curve=${curve}
+b -> a "three" curve=${curve}
+`);
+        assert.deepEqual(errors, []);
+        const layout = layoutDiagram(spec);
+        const [one, two] = layout.edges;
+        assert.notEqual(one.pathD, two.pathD, "parallel paths overlap");
+        assert.ok(Math.abs(one.labelY - two.labelY) >= 22,
+          `label separation is only ${Math.abs(one.labelY - two.labelY)}px`);
+        const boxes = layout.edges.map(labelBox);
+        if (direction === "TB") {
+          for (const [i, edge] of layout.edges.entries()) {
+            const pathX = (edge.startX + edge.endX) / 2;
+            assert.ok(boxes[i].left <= pathX && pathX <= boxes[i].right,
+              "vertical label moved away from its path");
+          }
+        }
+        for (let i = 0; i < boxes.length; i++) {
+          for (const other of boxes.slice(i + 1)) {
+            const box = boxes[i];
+            assert.ok(box.right + 2 <= other.left || other.right + 2 <= box.left ||
+              box.bottom + 2 <= other.top || other.bottom + 2 <= box.top,
+              "parallel reciprocal label rectangles overlap");
+          }
+          for (const node of layout.nodes) {
+            const box = boxes[i];
+            assert.ok(box.right < node.x || box.left > node.x + node.width ||
+              box.bottom < node.y || box.top > node.y + node.height, "label hidden under a node");
+          }
+        }
+        assertContained(layout);
+        assert.equal(validateSvg(renderSvg(spec)).githubSafe, true);
+      });
+    }
+
+    it(`reserves bounds for more parallel labels in both directions in ${direction}`, () => {
+      const { spec, errors } = parseDiagram(`
+title: Several parallel requests
+direction: ${direction}
+node a "A"
+node b "B"
+a -> b "first long request label" curve=ortho
+b -> a "response" curve=smooth
+a -> b "second" curve=straight
+a -> b "third much longer request label" curve=smooth
+b -> a "additional long response" curve=ortho
+`);
+      assert.deepEqual(errors, []);
+      const layout = layoutDiagram(spec);
+      const boxes = layout.edges.map(labelBox);
+      for (let i = 0; i < boxes.length; i++) {
+        if (direction === "TB") {
+          const edge = layout.edges[i];
+          const pathX = (edge.startX + edge.endX) / 2;
+          assert.ok(boxes[i].left <= pathX && pathX <= boxes[i].right,
+            "vertical label moved away from its path");
+        }
+        for (const other of boxes.slice(i + 1)) {
+          const box = boxes[i];
+          assert.ok(box.right + 2 <= other.left || other.right + 2 <= box.left ||
+            box.bottom + 2 <= other.top || other.bottom + 2 <= box.top,
+            "parallel reciprocal label rectangles overlap");
+        }
+      }
+      assertContained(layout);
+      assert.equal(validateSvg(renderSvg(spec)).githubSafe, true);
+    });
+  }
+
+  it("stacks reciprocal labels sideways when pinned vertical cards have little gap", () => {
+    const { spec, errors } = parseDiagram(`
+title: Pinned parallel edges
+direction: TB
+node a "A" x=48 y=108
+node b "B" x=48 y=214
+a -> b "one"
+a -> b "two"
+a -> b "three"
+b -> a "four"
+`);
+    assert.deepEqual(errors, []);
+    const layout = layoutDiagram(spec);
+    assert.equal(layout.nodes[1].y - layout.nodes[0].y, 106, "pinned spacing changed");
+    const boxes = layout.edges.map(labelBox);
+    for (let i = 0; i < boxes.length; i++) {
+      for (const other of boxes.slice(i + 1)) {
+        const box = boxes[i];
+        assert.ok(box.right + 2 <= other.left || other.right + 2 <= box.left ||
+          box.bottom + 2 <= other.top || other.bottom + 2 <= box.top,
+          "parallel reciprocal label rectangles overlap");
+      }
+    }
+    assertContained(layout);
+  });
+
   it("sets separate orthogonal middle bends for diagonal reciprocal edges", () => {
     for (const direction of ["LR", "TB"]) {
       const positions = direction === "LR" ? "x=480 y=210" : "x=130 y=380";
