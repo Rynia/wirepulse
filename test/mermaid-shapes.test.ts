@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { convertMermaidToWirepulse } from "../src/mermaid.js";
+
+test("parses subroutine [[Label]] and double-circle (((Label))) without leaking delimiters", () => {
+  const dsl = convertMermaidToWirepulse(`
+flowchart LR
+  api[API] --> q[[Redis Queue]]
+  q --> c(((Stop)))
+`);
+  assert.match(dsl, /node q "Redis Queue"/);
+  assert.doesNotMatch(dsl, /\[Redis Queue\]/);
+  assert.match(dsl, /node c "Stop"/);
+  assert.doesNotMatch(dsl, /\(Stop\)/);
+});
+
+test("supports quoted labels, <br/> sublabels, and preserves existing Mermaid shapes", () => {
+  const dsl = convertMermaidToWirepulse(`
+flowchart LR
+  q[["Worker<br/>Async"]] --> c((("End<br/>State")))
+  c --> db[(Postgres)]
+  db --> d{Ready?}
+  d --> b([Badge])
+`);
+  assert.match(dsl, /node q "Worker" sub="Async"/);
+  assert.match(dsl, /node c "End" sub="State"/);
+  assert.match(dsl, /node db "Postgres".*icon=database/);
+  assert.match(dsl, /node d "Ready\?"/);
+  assert.match(dsl, /node b "Badge"/);
+});
