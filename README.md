@@ -399,6 +399,6 @@ If wirepulse is useful to you, a star or a share helps others find it.
 
 ---
 
-Built by [Muharrem Özmen](https://github.com/Rynia) at [Rynia Studios](https://ryniastudios.pages.dev).
+Built by [Muharrem Özmen](https://github.com/Rynia) at [Rynia Studios](https://ryniastudios.com.tr).
 
 [Live Studio](https://rynia.github.io/wirepulse/) · [npm](https://www.npmjs.com/package/wirepulse) · [Contributors](https://github.com/Rynia/wirepulse/graphs/contributors) · [MIT License](LICENSE)
