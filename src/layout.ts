@@ -1,5 +1,6 @@
 import type {
   AccentColor,
+  DiagramEdge,
   DiagramNode,
   DiagramSpec,
   LayoutEdge,
@@ -13,6 +14,8 @@ type MovableBlock = { nodes: DiagramNode[]; slots: number[] };
 
 const GAP_X = 112;
 const GAP_Y = 52;
+const LABEL_HEIGHT = 20;
+const LABEL_GAP = 2;
 const PAD_X = 48;
 const PAD_TOP = 36;
 const PAD_BOTTOM = 44;
@@ -206,7 +209,14 @@ export function layoutDiagram(spec: DiagramSpec): LayoutResult {
 
   // Main axis: each layer is as wide (LR) or tall (TB) as its largest node
   const defaultLayerSize = isTB ? NODE_H_1 : MIN_NODE_W;
-  const mainGap = isTB ? GAP_Y : GAP_X;
+  const reciprocalEdges = findReciprocalEdges(spec.edges);
+  // A label centered in the horizontal gap must remain between the two
+  // cards, even when a reciprocal lane's orthogonal bend is offset.
+  const horizontalGap = [...reciprocalEdges].reduce(
+    (gap, edge) => Math.max(gap, edgeLabelHalfWidth(edge) * 2 + 32), GAP_X
+  );
+  const verticalGap = reciprocalLabelVerticalGap(reciprocalEdges);
+  const mainGap = isTB ? verticalGap : horizontalGap;
   const layerSizes = new Map<number, number>();
   for (const layer of sortedLayers) {
     const extents = layerBuckets
@@ -230,7 +240,8 @@ export function layoutDiagram(spec: DiagramSpec): LayoutResult {
   const slotSize = sizes.size
     ? Math.max(...[...sizes.values()].map((s) => (isTB ? s.width : s.height)))
     : defaultCrossSize;
-  const crossStep = slotSize + (isTB ? GAP_X : GAP_Y);
+  const { loopDepths, loopClearance } = planSelfLoops(spec.edges, isTB);
+  const crossStep = slotSize + Math.max(isTB ? horizontalGap : verticalGap, loopClearance);
   const mainStep =
     (layerSizes.size
       ? [...layerSizes.values()].reduce((a, b) => a + b, 0) / layerSizes.size
@@ -323,51 +334,39 @@ export function layoutDiagram(spec: DiagramSpec): LayoutResult {
     });
   }
 
-  // 5. Route edges with distributed anchor ports
-  const outCounts = new Map<string, number>();
-  const inCounts = new Map<string, number>();
-  const outSeen = new Map<string, number>();
-  const inSeen = new Map<string, number>();
+  // 5. Route edges, reserving space for special routes and their labels.
+  let { edges: layoutEdges, specialBounds } = routeDiagramEdges(
+    spec.edges, layoutNodeMap, isTB, loopDepths, reciprocalEdges
+  );
 
-  for (const e of spec.edges) {
-    outCounts.set(e.from, (outCounts.get(e.from) ?? 0) + 1);
-    inCounts.set(e.to, (inCounts.get(e.to) ?? 0) + 1);
-  }
-
-  const layoutEdges: LayoutEdge[] = [];
-
-  for (const edge of spec.edges) {
-    const src = layoutNodeMap.get(edge.from);
-    const dst = layoutNodeMap.get(edge.to);
-    if (!src || !dst) continue;
-
-    const outIdx = outSeen.get(edge.from) ?? 0;
-    outSeen.set(edge.from, outIdx + 1);
-    const outTotal = outCounts.get(edge.from) ?? 1;
-
-    const inIdx = inSeen.get(edge.to) ?? 0;
-    inSeen.set(edge.to, inIdx + 1);
-    const inTotal = inCounts.get(edge.to) ?? 1;
-
-    const color: AccentColor = edge.color ?? src.node.color ?? "cyan";
-    const routed = routeEdge(src, dst, outIdx, outTotal, inIdx, inTotal, edge.curve ?? "smooth");
-
-    layoutEdges.push({
-      edge,
-      ...routed,
-      color,
-    });
+  // A long label on a left/top reciprocal lane (or a loop) may extend
+  // past the normal node padding. Translate all geometry together, then
+  // re-route so the SVG, hit targets and animation coordinates agree.
+  if (specialBounds) {
+    const edgeShiftX = Math.max(0, Math.ceil(12 - specialBounds.minX));
+    const edgeShiftY = Math.max(0, Math.ceil(headerHeight + 12 - specialBounds.minY));
+    if (edgeShiftX || edgeShiftY) {
+      for (const item of [...layoutNodes, ...layoutGroups]) {
+        item.x += edgeShiftX;
+        item.y += edgeShiftY;
+      }
+      ({ edges: layoutEdges, specialBounds } = routeDiagramEdges(
+        spec.edges, layoutNodeMap, isTB, loopDepths, reciprocalEdges
+      ));
+    }
   }
 
   // 6. Final canvas dimensions
   const maxRight = Math.max(
     ...layoutNodes.map((n) => n.x + n.width),
     ...layoutGroups.map((g) => g.x + g.width),
+    specialBounds?.maxX ?? 0,
     560
   );
   const maxBottom = Math.max(
     ...layoutNodes.map((n) => n.y + n.height),
     ...layoutGroups.map((g) => g.y + g.height),
+    specialBounds?.maxY ?? 0,
     240
   );
 
@@ -492,6 +491,259 @@ function portOffset(index: number, total: number, span: number): number {
   return -maxOffset + (2 * maxOffset * index) / (total - 1);
 }
 
+type Point = [number, number];
+type Bounds = { minX: number; minY: number; maxX: number; maxY: number };
+type Route = Omit<LayoutEdge, "edge" | "color"> & { bounds: Bounds };
+
+// Match the renderer's edge-label pill dimensions.
+function edgeLabelHalfWidth(edge: DiagramEdge): number {
+  return edge.label ? Math.max(44, Math.ceil(edge.label.length * 6.4) + 16) / 2 : 0;
+}
+
+function boundsOf(points: Point[]): Bounds {
+  return {
+    minX: Math.min(...points.map(([x]) => x)),
+    minY: Math.min(...points.map(([, y]) => y)),
+    maxX: Math.max(...points.map(([x]) => x)),
+    maxY: Math.max(...points.map(([, y]) => y)),
+  };
+}
+
+function unionBounds(a: Bounds, b: Bounds): Bounds {
+  return {
+    minX: Math.min(a.minX, b.minX), minY: Math.min(a.minY, b.minY),
+    maxX: Math.max(a.maxX, b.maxX), maxY: Math.max(a.maxY, b.maxY),
+  };
+}
+
+function planSelfLoops(edges: DiagramEdge[], isTB: boolean) {
+  const loopDepths = new Map<DiagramEdge, number>();
+  const previous = new Map<string, { depth: number; halfLabel: number }>();
+  let loopClearance = 0;
+  for (const edge of edges) {
+    if (edge.from !== edge.to) continue;
+    const halfLabel = isTB ? edgeLabelHalfWidth(edge) : edge.label ? 10 : 0;
+    const last = previous.get(edge.from);
+    const depth = Math.ceil(Math.max(
+      44, halfLabel + 16,
+      last ? last.depth + Math.max(24, last.halfLabel + halfLabel + 12) : 0
+    ));
+    loopDepths.set(edge, depth);
+    previous.set(edge.from, { depth, halfLabel });
+    // Leave enough cross-axis spacing before the next automatic row/column.
+    // The cubic's control points also bound the entire motion path.
+    const curveExtent = (edge.curve ?? "smooth") === "smooth" ? Math.ceil(depth * 4 / 3) : depth;
+    loopClearance = Math.max(loopClearance, depth + halfLabel + 20, curveExtent + 20);
+  }
+  return { loopDepths, loopClearance };
+}
+
+function findReciprocalEdges(edges: DiagramEdge[]): Set<DiagramEdge> {
+  const directions = new Map<string, Set<string>>();
+  for (const edge of edges) {
+    const targets = directions.get(edge.from) ?? new Set<string>();
+    targets.add(edge.to);
+    directions.set(edge.from, targets);
+  }
+  return new Set(edges.filter(
+    (edge) => edge.from !== edge.to && directions.get(edge.to)?.has(edge.from)
+  ));
+}
+
+function reciprocalLabelVerticalGap(reciprocalEdges: Set<DiagramEdge>): number {
+  const counts = new Map<string, Map<string, number>>();
+  let gap = GAP_Y;
+  for (const edge of reciprocalEdges) {
+    if (!edge.label) continue;
+    const targets = counts.get(edge.from) ?? new Map<string, number>();
+    const count = (targets.get(edge.to) ?? 0) + 1;
+    targets.set(edge.to, count);
+    counts.set(edge.from, targets);
+    // Vertical routes can stack their wider pills along the gap instead
+    // of moving them far from the paths. Leave a small margin at both ends.
+    gap = Math.max(gap, count * (LABEL_HEIGHT + LABEL_GAP) - LABEL_GAP + 8);
+  }
+  return gap;
+}
+
+function staggerParallelReciprocalLabels(
+  edges: LayoutEdge[], nodes: Map<string, LayoutNode>, reciprocalEdges: Set<DiagramEdge>
+): void {
+  const lanes = new Map<string, Map<string, LayoutEdge[]>>();
+  for (const routed of edges) {
+    const { edge } = routed;
+    if (!edge.label || !reciprocalEdges.has(edge)) continue;
+    const targets = lanes.get(edge.from) ?? new Map<string, LayoutEdge[]>();
+    const lane = targets.get(edge.to) ?? [];
+    lane.push(routed);
+    targets.set(edge.to, lane);
+    lanes.set(edge.from, targets);
+  }
+
+  for (const [from, targets] of lanes) {
+    for (const [to, lane] of targets) {
+      if (lane.length < 2) continue;
+      const src = nodes.get(from)!;
+      const dst = nodes.get(to)!;
+      const srcCx = src.x + src.width / 2;
+      const srcCy = src.y + src.height / 2;
+      const dstCx = dst.x + dst.width / 2;
+      const dstCy = dst.y + dst.height / 2;
+      const dx = dstCx - srcCx;
+      const dy = dstCy - srcCy;
+      const horizontal = Math.abs(dx) >= Math.abs(dy) * 0.75;
+      const sign = (horizontal ? dx : dy) >= 0 ? 1 : -1;
+      if (!horizontal) {
+        const gapStart = dy >= 0 ? src.y + src.height : dst.y + dst.height;
+        const gapEnd = dy >= 0 ? dst.y : src.y;
+        const step = LABEL_HEIGHT + LABEL_GAP;
+        const stackHeight = lane.length * step - LABEL_GAP;
+        if (gapEnd - gapStart >= stackHeight + 8) {
+          // Keep wide labels on their side of a vertical pair, but stagger
+          // them along the paths where the space between the cards permits.
+          const first = Math.round((gapStart + gapEnd - (lane.length - 1) * step) / 2);
+          for (let i = 0; i < lane.length; i++) {
+            lane[i].labelY = first + step * (sign > 0 ? i : lane.length - 1 - i);
+          }
+          continue;
+        }
+      }
+      const axis = horizontal ? "labelY" : "labelX";
+      const center = sign * (horizontal ? (srcCy + dstCy) / 2 : (srcCx + dstCx) / 2);
+      const halfExtents = lane.map((item) => horizontal ? LABEL_HEIGHT / 2 : edgeLabelHalfWidth(item.edge));
+      const natural = lane.map((item) => sign * item[axis]);
+      const minFirst = center + halfExtents[0] + LABEL_GAP;
+      const positions = [Math.max(natural[0], minFirst)];
+      for (let i = 1; i < lane.length; i++) {
+        const separation = Math.ceil(halfExtents[i - 1] + halfExtents[i] + LABEL_GAP);
+        positions.push(Math.max(natural[i], positions[i - 1] + separation));
+      }
+
+      // Pack this direction's pills on their own side of the centerline,
+      // then move inward together as far as possible to keep them near
+      // their paths. Ports and motion paths remain on the node faces.
+      const meanShift = positions.reduce((sum, value, i) => sum + value - natural[i], 0) / lane.length;
+      const shift = Math.min(meanShift, positions[0] - minFirst);
+      for (let i = 0; i < lane.length; i++) {
+        lane[i][axis] = Math.round(sign * (positions[i] - shift));
+      }
+    }
+  }
+}
+
+function routeDiagramEdges(
+  edges: DiagramEdge[],
+  nodes: Map<string, LayoutNode>,
+  isTB: boolean,
+  loopDepths: Map<DiagramEdge, number>,
+  reciprocalEdges: Set<DiagramEdge>
+): { edges: LayoutEdge[]; specialBounds?: Bounds } {
+  const outCounts = new Map<string, number>();
+  const inCounts = new Map<string, number>();
+  const outSeen = new Map<string, number>();
+  const inSeen = new Map<string, number>();
+  for (const e of edges) {
+    outCounts.set(e.from, (outCounts.get(e.from) ?? 0) + 1);
+    inCounts.set(e.to, (inCounts.get(e.to) ?? 0) + 1);
+  }
+
+  const layoutEdges: LayoutEdge[] = [];
+  let specialBounds: Bounds | undefined;
+  for (const edge of edges) {
+    const src = nodes.get(edge.from);
+    const dst = nodes.get(edge.to);
+    if (!src || !dst) continue;
+    const outIdx = outSeen.get(edge.from) ?? 0;
+    outSeen.set(edge.from, outIdx + 1);
+    const inIdx = inSeen.get(edge.to) ?? 0;
+    inSeen.set(edge.to, inIdx + 1);
+
+    const reciprocal = reciprocalEdges.has(edge);
+    const curve = edge.curve ?? "smooth";
+    const isLoop = edge.from === edge.to;
+    const route = isLoop
+      ? routeSelfLoop(src, isTB, loopDepths.get(edge)!, curve)
+      : routeEdge(
+          src, dst, outIdx, outCounts.get(edge.from) ?? 1,
+          inIdx, inCounts.get(edge.to) ?? 1, curve, reciprocal, edgeLabelHalfWidth(edge)
+        );
+    const { bounds, ...routed } = route;
+    if (isLoop || reciprocal) {
+      specialBounds = specialBounds ? unionBounds(specialBounds, bounds) : bounds;
+    }
+    const color: AccentColor = edge.color ?? src.node.color ?? "cyan";
+    layoutEdges.push({ edge, ...routed, color });
+  }
+
+  staggerParallelReciprocalLabels(layoutEdges, nodes, reciprocalEdges);
+  for (const routed of layoutEdges) {
+    const { edge } = routed;
+    if (!edge.label || (edge.from !== edge.to && !reciprocalEdges.has(edge))) continue;
+    const halfWidth = edgeLabelHalfWidth(edge);
+    const extent = {
+      minX: routed.labelX - halfWidth,
+      maxX: routed.labelX + halfWidth,
+      minY: routed.labelY - LABEL_HEIGHT / 2,
+      maxY: routed.labelY + LABEL_HEIGHT / 2,
+    };
+    specialBounds = specialBounds ? unionBounds(specialBounds, extent) : extent;
+  }
+  return { edges: layoutEdges, specialBounds };
+}
+
+function routeFromPoints(points: Point[], cubic: boolean, labelX: number, labelY: number): Route {
+  const toPath = (pts: Point[]) => {
+    const [first, ...rest] = pts.map(([x, y]) => `${x} ${y}`);
+    return cubic
+      ? `M ${first} C ${rest.join(", ")}`
+      : `M ${first} L ${rest.join(" L ")}`;
+  };
+  const [startX, startY] = points[0];
+  const [endX, endY] = points[points.length - 1];
+  return {
+    pathD: toPath(points),
+    reversePathD: toPath(points.slice().reverse()),
+    labelX, labelY, startX, startY, endX, endY,
+    bounds: boundsOf(points),
+  };
+}
+
+function routeSelfLoop(
+  node: LayoutNode,
+  isTB: boolean,
+  depth: number,
+  curve: "smooth" | "ortho" | "straight"
+): Route {
+  // LR loops leave the bottom face; TB loops leave the right face. Both
+  // anchors stay on the same face, clear of corners and the header.
+  const face = isTB ? node.x + node.width : node.y + node.height;
+  const center = Math.round(isTB ? node.y + node.height / 2 : node.x + node.width / 2);
+  const spread = Math.round((isTB ? node.height : node.width) * 0.22);
+  const point = (along: number, outside: number): Point =>
+    isTB ? [face + outside, along] : [along, face + outside];
+  const start = point(center - spread, 0);
+  const end = point(center + spread, 0);
+  const [labelX, labelY] = point(center, depth);
+  if (curve === "straight") {
+    // A loop cannot be a single straight segment, so use two outside segments.
+    return routeFromPoints([start, point(center, depth), end], false, labelX, labelY);
+  }
+  const outside = curve === "smooth" ? Math.ceil(depth * 4 / 3) : depth;
+  return routeFromPoints(
+    [start, point(center - spread, outside), point(center + spread, outside), end],
+    curve === "smooth", labelX, labelY
+  );
+}
+
+function reciprocalPort(index: number, total: number, span: number, sign: number): number {
+  // Keep opposite directions on opposite halves of each face, while still
+  // spreading this direction's ports for nodes with other incident edges.
+  const inner = Math.min(span * 0.25, 20);
+  const outer = Math.min(span * 0.38, 30);
+  const fraction = total <= 1 ? 0 : index / (total - 1);
+  return sign * (inner + fraction * (outer - inner));
+}
+
 function routeEdge(
   src: LayoutNode,
   dst: LayoutNode,
@@ -499,17 +751,10 @@ function routeEdge(
   outTotal: number,
   inIdx: number,
   inTotal: number,
-  curve: "smooth" | "ortho" | "straight"
-): {
-  pathD: string;
-  reversePathD: string;
-  labelX: number;
-  labelY: number;
-  startX: number;
-  startY: number;
-  endX: number;
-  endY: number;
-} {
+  curve: "smooth" | "ortho" | "straight",
+  reciprocal: boolean,
+  labelHalfWidth: number
+): Route {
   const srcCx = src.x + src.width / 2;
   const srcCy = src.y + src.height / 2;
   const dstCx = dst.x + dst.width / 2;
@@ -517,9 +762,11 @@ function routeEdge(
 
   const dx = dstCx - srcCx;
   const dy = dstCy - srcCy;
-
   // Choose primary exit/entry faces based on relative geometry
   const horizontal = Math.abs(dx) >= Math.abs(dy) * 0.75;
+  const sign = (horizontal ? dx : dy) >= 0 ? 1 : -1;
+  const offset = (index: number, total: number, span: number) =>
+    reciprocal ? reciprocalPort(index, total, span, sign) : portOffset(index, total, span);
 
   let startX: number;
   let startY: number;
@@ -529,14 +776,14 @@ function routeEdge(
   if (horizontal) {
     const goingRight = dx >= 0;
     startX = goingRight ? src.x + src.width : src.x;
-    startY = srcCy + portOffset(outIdx, outTotal, src.height);
+    startY = srcCy + offset(outIdx, outTotal, src.height);
     endX = goingRight ? dst.x : dst.x + dst.width;
-    endY = dstCy + portOffset(inIdx, inTotal, dst.height);
+    endY = dstCy + offset(inIdx, inTotal, dst.height);
   } else {
     const goingDown = dy >= 0;
-    startX = srcCx + portOffset(outIdx, outTotal, src.width);
+    startX = srcCx + offset(outIdx, outTotal, src.width);
     startY = goingDown ? src.y + src.height : src.y;
-    endX = dstCx + portOffset(inIdx, inTotal, dst.width);
+    endX = dstCx + offset(inIdx, inTotal, dst.width);
     endY = goingDown ? dst.y : dst.y + dst.height;
   }
 
@@ -545,89 +792,53 @@ function routeEdge(
   endX = Math.round(endX);
   endY = Math.round(endY);
 
+  const start: Point = [startX, startY];
+  const end: Point = [endX, endY];
+  const midX = Math.round((startX + endX) / 2);
+  const midY = Math.round((startY + endY) / 2);
+  // Vertical reciprocal lanes need room for side-by-side label pills,
+  // which can be wider than the available half-face port offsets.
+  const centerX = (srcCx + dstCx) / 2;
+  const label = (x: number, y: number): Point =>
+    reciprocal
+      ? horizontal
+        ? [x, midY]
+        : [Math.round(centerX + sign * Math.max(Math.abs(x - centerX), labelHalfWidth + 6)), midY]
+      : [x, y];
+
   if (curve === "straight") {
-    return {
-      pathD: `M ${startX} ${startY} L ${endX} ${endY}`,
-      reversePathD: `M ${endX} ${endY} L ${startX} ${startY}`,
-      labelX: Math.round((startX + endX) / 2),
-      labelY: Math.round((startY + endY) / 2 - 8),
-      startX,
-      startY,
-      endX,
-      endY,
-    };
+    return routeFromPoints([start, end], false, ...label(midX, Math.round((startY + endY) / 2 - 8)));
   }
 
   if (curve === "ortho") {
-    const midX = Math.round((startX + endX) / 2);
-    const midY = Math.round((startY + endY) / 2);
+    // Offset the middle bend as well as the ports, otherwise diagonal
+    // reciprocal routes can share a perpendicular segment.
+    const bendX = midX + (reciprocal ? sign * Math.round(Math.min(12, Math.abs(endX - startX) / 4)) : 0);
+    const bendY = midY + (reciprocal ? sign * Math.round(Math.min(12, Math.abs(endY - startY) / 4)) : 0);
     if (horizontal) {
-      return {
-        pathD: `M ${startX} ${startY} L ${midX} ${startY} L ${midX} ${endY} L ${endX} ${endY}`,
-        reversePathD: `M ${endX} ${endY} L ${midX} ${endY} L ${midX} ${startY} L ${startX} ${startY}`,
-        labelX: midX,
-        labelY: midY - 6,
-        startX,
-        startY,
-        endX,
-        endY,
-      };
+      return routeFromPoints([start, [bendX, startY], [bendX, endY], end],
+        false, ...label(bendX, midY - 6));
     }
-    return {
-      pathD: `M ${startX} ${startY} L ${startX} ${midY} L ${endX} ${midY} L ${endX} ${endY}`,
-      reversePathD: `M ${endX} ${endY} L ${endX} ${midY} L ${startX} ${midY} L ${startX} ${startY}`,
-      labelX: midX,
-      labelY: midY - 8,
-      startX,
-      startY,
-      endX,
-      endY,
-    };
+    return routeFromPoints([start, [startX, bendY], [endX, bendY], end],
+      false, ...label(midX, midY - 8));
   }
 
   // Smooth cubic Bezier curve
+  let c1: Point;
+  let c2: Point;
   if (horizontal) {
     const dist = Math.max(36, Math.abs(endX - startX) * 0.46);
     const dir = endX >= startX ? 1 : -1;
-    const c1x = Math.round(startX + dir * dist);
-    const c1y = startY;
-    const c2x = Math.round(endX - dir * dist);
-    const c2y = endY;
-
-    // Cubic Bezier midpoint at t=0.5
-    const labelX = Math.round(0.125 * startX + 0.375 * c1x + 0.375 * c2x + 0.125 * endX);
-    const labelY = Math.round(0.125 * startY + 0.375 * c1y + 0.375 * c2y + 0.125 * endY);
-
-    return {
-      pathD: `M ${startX} ${startY} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${endX} ${endY}`,
-      reversePathD: `M ${endX} ${endY} C ${c2x} ${c2y}, ${c1x} ${c1y}, ${startX} ${startY}`,
-      labelX,
-      labelY,
-      startX,
-      startY,
-      endX,
-      endY,
-    };
+    c1 = [Math.round(startX + dir * dist), startY];
+    c2 = [Math.round(endX - dir * dist), endY];
   } else {
     const dist = Math.max(32, Math.abs(endY - startY) * 0.46);
     const dir = endY >= startY ? 1 : -1;
-    const c1x = startX;
-    const c1y = Math.round(startY + dir * dist);
-    const c2x = endX;
-    const c2y = Math.round(endY - dir * dist);
-
-    const labelX = Math.round(0.125 * startX + 0.375 * c1x + 0.375 * c2x + 0.125 * endX);
-    const labelY = Math.round(0.125 * startY + 0.375 * c1y + 0.375 * c2y + 0.125 * endY);
-
-    return {
-      pathD: `M ${startX} ${startY} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${endX} ${endY}`,
-      reversePathD: `M ${endX} ${endY} C ${c2x} ${c2y}, ${c1x} ${c1y}, ${startX} ${startY}`,
-      labelX,
-      labelY,
-      startX,
-      startY,
-      endX,
-      endY,
-    };
+    c1 = [startX, Math.round(startY + dir * dist)];
+    c2 = [endX, Math.round(endY - dir * dist)];
   }
+  // Cubic Bezier midpoint at t=0.5
+  const labelX = Math.round(0.125 * startX + 0.375 * c1[0] + 0.375 * c2[0] + 0.125 * endX);
+  const labelY = Math.round(0.125 * startY + 0.375 * c1[1] + 0.375 * c2[1] + 0.125 * endY);
+  return routeFromPoints([start, c1, c2, end], true, ...label(labelX, labelY));
 }
