@@ -1,0 +1,19 @@
+title: Event-Driven Architecture
+subtitle: Synchronous request path, asynchronous background work
+theme: auto
+direction: LR
+speed: normal
+
+node client "Client" sub="Web / Mobile" icon=browser color=cyan col=0 y=108 pulse=true
+node gateway "API Gateway" sub="Auth · Routing" icon=shield color=violet col=1 y=108
+node service "Service" sub="Business Logic" icon=server color=emerald col=2 y=108 pulse=true
+node db "Database" sub="Source of Truth" icon=database color=blue col=3 y=108
+node queue "Queue" sub="Events" icon=queue color=amber col=2 y=264
+node worker "Worker" sub="Async Jobs" icon=cpu color=rose col=3 y=264 pulse=true
+
+client -> gateway "HTTPS" flow=packet color=cyan
+gateway -> service "route" flow=packet color=violet
+service -> db "read / write" flow=packet color=emerald
+service -> queue "publish" flow=packet color=amber
+queue -> worker "consume" flow=dash color=amber
+worker -> db "persist" flow=packet color=rose
