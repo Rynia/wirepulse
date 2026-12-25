@@ -2,6 +2,20 @@
 
 All notable changes to `wirepulse` will be documented in this file.
 
+## [0.7.0] - 2026-12-25
+
+### Added
+- **Docker Compose `depends_on` Condition Labels (`src/compose.ts`, #33 by `@ysfce`):** Maps `service_healthy` to `healthy` and `service_completed_successfully` to `completed successfully` edge labels across block and inline syntax, removing warnings for mapped conditions while preserving line-numbered `--strict` warnings for unsupported ones.
+
+### Performance
+- **Multi-Pass Barycenter Crossing Reduction (`src/layout.ts`, #34 by `@Mouradd74`):** Alternates forward and backward barycenter sweeps (up to 8 passes with early exit) while preserving group-slot contiguity to reduce edge crossings deterministically in both `LR` and `TB` layouts.
+
+### Security
+- **Local Studio CSRF & DNS-Rebinding Protection (`src/studio.ts`, `src/studio-html.ts`):** Validates `Host` allowlist on all requests, enforces same-origin `Origin`, `application/json`, `Cache-Control: no-store`, and a per-session random `X-Wirepulse-Token` verified with `crypto.timingSafeEqual`.
+
+### Documentation
+- **README & Hero Diagrams (`README.md`, `examples/hero.wp`):** Refreshed above-the-fold with compiled dark/light event-driven hero SVGs, live Shields badges (`npm`, monthly downloads, contributors, `help wanted`, CI), a top-level Contributing guide, and collapsible `<details>` reference sections.
+
 ## [0.6.1] - 2026-12-25
 
 ### Fixed
