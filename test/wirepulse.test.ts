@@ -853,6 +853,32 @@ describe("Repo analyzer", () => {
     assert.equal(parseGitHubRepoRef("not-a-repo"), null);
   });
 
+  it("does not treat file names like broadcast or Toast as parser files", () => {
+    const wp = generateWirepulseFromSnapshot({
+      name: "shop",
+      files: ["src/broadcast.ts", "src/components/Toast.tsx", "src/LastSeen.tsx", "src/fastapi_app.py", "src/renderRow.ts"],
+      packageJson: { name: "shop", dependencies: { react: "1" } },
+    });
+
+    assert.ok(wp.includes("shop Core"));
+    assert.ok(!wp.includes("DSL / AST Parser"));
+    assert.ok(!wp.includes("Compiler Engine"));
+  });
+
+  it("still detects parser and lexer files, including ast modules", () => {
+    const cases = [
+      ["src/ast.ts", "src/render.ts"],
+      ["src/ast/index.ts", "src/render.ts"],
+      ["src/json-ast.ts", "src/render.ts"],
+      ["src/parser.ts", "src/renderer.ts"],
+      ["src/lexer.ts", "src/renderer.ts"],
+    ];
+    for (const files of cases) {
+      const wp = generateWirepulseFromSnapshot({ name: "p", files, packageJson: { name: "p", dependencies: {} } });
+      assert.ok(wp.includes("DSL / AST Parser"), files.join(", "));
+    }
+  });
+
   it("generates a GitHub-CSP-safe animated architecture SVG from a repo snapshot", () => {
     const wp = generateWirepulseFromSnapshot({
       name: "acme-saas",
