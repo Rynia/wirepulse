@@ -116,17 +116,41 @@ function parsePortEntryField(port: PendingPort, entry: string): boolean {
   return true;
 }
 
+/** Split a port spec on top-level `:` only, so `${VAR:-default}` stays in one piece. */
+function splitPortSpec(spec: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < spec.length; i++) {
+    const ch = spec[i];
+    if (ch === "{") depth++;
+    else if (ch === "}") depth = Math.max(0, depth - 1);
+    else if (ch === ":" && depth === 0) {
+      parts.push(spec.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(spec.slice(start));
+  return parts;
+}
+
+/** `${VAR:-8080}` / `${VAR-8080}` -> `8080`; anything else (no default, `:?message`) stays as written. */
+function portValue(part: string): string {
+  const match = /^\$\{[A-Za-z_][A-Za-z0-9_]*:?-([^{}]*)\}$/.exec(part);
+  return match ? match[1] : part;
+}
+
 function extractHostPort(portSpec: string): string | undefined {
   const withoutProto = portSpec.trim().replace(/\/(tcp|udp|sctp)$/i, "");
   // Handle IPv6 host binding like [::1]:8080:80
   const ipv6Match = /^\[[^\]]+\]:([^:]+):[^:]+$/.exec(withoutProto);
   if (ipv6Match) return ipv6Match[1];
-  const parts = withoutProto.split(":");
+  const parts = splitPortSpec(withoutProto);
   if (parts.length >= 3) {
     // e.g. 127.0.0.1:8080:80 -> 8080
-    return parts[parts.length - 2];
+    return portValue(parts[parts.length - 2]);
   }
-  return parts[0] || undefined;
+  return portValue(parts[0]) || undefined;
 }
 
 /**
