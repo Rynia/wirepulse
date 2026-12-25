@@ -76,6 +76,46 @@ api <-> db "SQL" flow=dash curve=ortho
     assert.equal(spec.nodes[2].row, 0);
   });
 
+  it("merges JSON nodes and creates undeclared edge endpoints like the DSL", () => {
+    const { spec, errors } = parseDiagram(JSON.stringify({
+      nodes: [{ id: "api", label: "Old" }, { id: "api", label: "API" }],
+      edges: [{ from: "api", to: "db" }, { from: "db", to: "cache" }],
+    }));
+    assert.deepEqual(errors, []);
+    assert.deepEqual(spec.nodes.map(({ id, label, icon, color }) => ({ id, label, icon, color })), [
+      { id: "api", label: "API", icon: "box", color: "cyan" },
+      { id: "db", label: "db", icon: "box", color: "slate" },
+      { id: "cache", label: "cache", icon: "box", color: "slate" },
+    ]);
+    assert.deepEqual(spec.edges.map(({ from, to }) => [from, to]), [["api", "db"], ["db", "cache"]]);
+    const svg = renderSvg(spec);
+    assert.match(svg, /data-node-id="db"/);
+    assert.match(svg, /data-node-id="cache"/);
+    assert.equal((svg.match(/class="wp-edge" /g) ?? []).length, 2);
+    assert.equal(validateSvg(svg).githubSafe, true);
+  });
+
+  it("reports malformed JSON entries by collection and index without dropping valid entries", () => {
+    const { spec, errors } = parseDiagram(JSON.stringify({
+      groups: [null, { id: "team" }, { label: "Missing" }],
+      nodes: [{ id: "api" }, {}, 42],
+      edges: [{ from: "api", to: "db" }, { from: "api" }, null],
+    }));
+    assert.deepEqual(errors.map(({ message }) => message.match(/(?:groups|nodes|edges)\[\d+\]/)?.[0]), [
+      "groups[0]", "groups[2]", "nodes[1]", "nodes[2]", "edges[1]", "edges[2]",
+    ]);
+    assert.deepEqual(spec.groups.map(({ id }) => id), ["team"]);
+    assert.deepEqual(spec.nodes.map(({ id }) => id), ["api", "db"]);
+    assert.equal(spec.edges.length, 1);
+  });
+
+  it("reports JSON collections that are not arrays", () => {
+    const { errors } = parseDiagram(JSON.stringify({ groups: {}, nodes: "api", edges: null }));
+    assert.deepEqual(errors.map(({ message }) => message), [
+      "groups must be an array.", "nodes must be an array.", "edges must be an array.",
+    ]);
+  });
+
   it("parses JSON diagram specs cleanly", () => {
     const json = JSON.stringify({
       title: "JSON Spec",

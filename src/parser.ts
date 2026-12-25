@@ -126,6 +126,42 @@ function splitKeyValues(tokens: string[]): {
   return { positionals, attrs };
 }
 
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function jsonCollection(
+  obj: Record<string, unknown>,
+  key: "groups" | "nodes" | "edges",
+  errors: ParseError[],
+): unknown[] {
+  const value = obj[key];
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    errors.push({ line: 1, message: `${key} must be an array.` });
+    return [];
+  }
+  return value;
+}
+
+function storeNode(spec: DiagramSpec, nodes: Map<string, DiagramNode>, node: DiagramNode): void {
+  const existing = nodes.get(node.id);
+  if (existing) {
+    Object.assign(existing, node);
+  } else {
+    spec.nodes.push(node);
+    nodes.set(node.id, node);
+  }
+}
+
+function ensureEdgeNodes(spec: DiagramSpec, nodes: Map<string, DiagramNode>, from: string, to: string): void {
+  for (const id of [from, to]) {
+    if (!nodes.has(id)) {
+      storeNode(spec, nodes, { id, label: id, icon: "box", color: "slate" });
+    }
+  }
+}
+
 function parseJsonDiagram(raw: string): ParseResult {
   const errors: ParseError[] = [];
   const spec: DiagramSpec = {
@@ -149,57 +185,61 @@ function parseJsonDiagram(raw: string): ParseResult {
       spec.speed = parseSpeed(obj.speed) ?? "normal";
     }
 
-    if (Array.isArray(obj.groups)) {
-      for (const g of obj.groups as Record<string, unknown>[]) {
-        if (typeof g?.id === "string") {
-          spec.groups.push({
-            id: g.id,
-            label: typeof g.label === "string" ? g.label : g.id,
-            color: parseAccent(typeof g.color === "string" ? g.color : undefined, "slate"),
-          });
-        }
+    const nodes = new Map<string, DiagramNode>();
+
+    for (const [index, g] of jsonCollection(obj, "groups", errors).entries()) {
+      if (!isJsonRecord(g) || typeof g.id !== "string" || !g.id.trim()) {
+        errors.push({ line: 1, message: `groups[${index}] must be an object with a non-empty id.` });
+        continue;
       }
+      spec.groups.push({
+        id: g.id,
+        label: typeof g.label === "string" ? g.label : g.id,
+        color: parseAccent(typeof g.color === "string" ? g.color : undefined, "slate"),
+      });
     }
 
-    if (Array.isArray(obj.nodes)) {
-      for (const n of obj.nodes as Record<string, unknown>[]) {
-        if (typeof n?.id === "string") {
-          spec.nodes.push({
-            id: n.id,
-            label: typeof n.label === "string" ? n.label : n.id,
-            sublabel: typeof n.sublabel === "string" ? n.sublabel : typeof n.sub === "string" ? n.sub : undefined,
-            icon: typeof n.icon === "string" ? n.icon : "box",
-            color: parseAccent(typeof n.color === "string" ? n.color : undefined, "cyan"),
-            badge: typeof n.badge === "string" ? n.badge : undefined,
-            group: typeof n.group === "string" ? n.group : undefined,
-            pulse: Boolean(n.pulse),
-            col: typeof n.col === "number" ? n.col : undefined,
-            row: typeof n.row === "number" ? n.row : undefined,
-            x: typeof n.x === "number" ? n.x : undefined,
-            y: typeof n.y === "number" ? n.y : undefined,
-          });
-        }
+    for (const [index, n] of jsonCollection(obj, "nodes", errors).entries()) {
+      if (!isJsonRecord(n) || typeof n.id !== "string" || !n.id.trim()) {
+        errors.push({ line: 1, message: `nodes[${index}] must be an object with a non-empty id.` });
+        continue;
       }
+      storeNode(spec, nodes, {
+        id: n.id,
+        label: typeof n.label === "string" ? n.label : n.id,
+        sublabel: typeof n.sublabel === "string" ? n.sublabel : typeof n.sub === "string" ? n.sub : undefined,
+        icon: typeof n.icon === "string" ? n.icon : "box",
+        color: parseAccent(typeof n.color === "string" ? n.color : undefined, "cyan"),
+        badge: typeof n.badge === "string" ? n.badge : undefined,
+        group: typeof n.group === "string" ? n.group : undefined,
+        pulse: Boolean(n.pulse),
+        col: typeof n.col === "number" ? n.col : undefined,
+        row: typeof n.row === "number" ? n.row : undefined,
+        x: typeof n.x === "number" ? n.x : undefined,
+        y: typeof n.y === "number" ? n.y : undefined,
+      });
     }
 
-    if (Array.isArray(obj.edges)) {
-      let idx = 0;
-      for (const e of obj.edges as Record<string, unknown>[]) {
-        if (typeof e?.from === "string" && typeof e?.to === "string") {
-          spec.edges.push({
-            id: typeof e.id === "string" ? e.id : `edge-${idx++}`,
-            from: e.from,
-            to: e.to,
-            label: typeof e.label === "string" ? e.label : undefined,
-            flow: parseFlow(typeof e.flow === "string" ? e.flow : undefined),
-            speed: parseSpeed(typeof e.speed === "string" ? e.speed : undefined),
-            color: typeof e.color === "string" ? parseAccent(e.color) : undefined,
-            bidir: Boolean(e.bidir),
-            packets: typeof e.packets === "number" ? Math.max(1, Math.min(4, Math.round(e.packets))) : undefined,
-            curve: parseCurve(typeof e.curve === "string" ? e.curve : undefined),
-          });
-        }
+    let idx = 0;
+    for (const [index, e] of jsonCollection(obj, "edges", errors).entries()) {
+      if (!isJsonRecord(e) || typeof e.from !== "string" || !e.from.trim() ||
+          typeof e.to !== "string" || !e.to.trim()) {
+        errors.push({ line: 1, message: `edges[${index}] must be an object with non-empty from and to.` });
+        continue;
       }
+      spec.edges.push({
+        id: typeof e.id === "string" ? e.id : `edge-${idx++}`,
+        from: e.from,
+        to: e.to,
+        label: typeof e.label === "string" ? e.label : undefined,
+        flow: parseFlow(typeof e.flow === "string" ? e.flow : undefined),
+        speed: parseSpeed(typeof e.speed === "string" ? e.speed : undefined),
+        color: typeof e.color === "string" ? parseAccent(e.color) : undefined,
+        bidir: Boolean(e.bidir),
+        packets: typeof e.packets === "number" ? Math.max(1, Math.min(4, Math.round(e.packets))) : undefined,
+        curve: parseCurve(typeof e.curve === "string" ? e.curve : undefined),
+      });
+      ensureEdgeNodes(spec, nodes, e.from, e.to);
     }
   } catch (err) {
     errors.push({
@@ -346,14 +386,7 @@ export function parseDiagram(source: string): ParseResult {
         y: y !== undefined && !Number.isNaN(y) ? y : undefined,
       };
 
-      if (nodeMap.has(id)) {
-        // Update existing implicitly created or duplicated node
-        const existing = nodeMap.get(id)!;
-        Object.assign(existing, node);
-      } else {
-        spec.nodes.push(node);
-        nodeMap.set(id, node);
-      }
+      storeNode(spec, nodeMap, node);
       continue;
     }
 
@@ -389,19 +422,7 @@ export function parseDiagram(source: string): ParseResult {
 
       spec.edges.push(edge);
 
-      // Auto-create implicit nodes if referenced before declaration
-      for (const nodeId of [from, to]) {
-        if (!nodeMap.has(nodeId)) {
-          const implicit: DiagramNode = {
-            id: nodeId,
-            label: nodeId,
-            icon: "box",
-            color: "slate",
-          };
-          spec.nodes.push(implicit);
-          nodeMap.set(nodeId, implicit);
-        }
-      }
+      ensureEdgeNodes(spec, nodeMap, from, to);
       continue;
     }
 
