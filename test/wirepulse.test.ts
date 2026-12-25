@@ -13,6 +13,7 @@ import {
   convertMermaidWithWarnings,
   extractSourceFromSvg,
   generateWirepulseFromSnapshot,
+  getTemplateById,
   handleMcpRequest,
   isDockerComposeSource,
   isMermaidSource,
@@ -341,6 +342,16 @@ mid -> bot
 });
 
 describe("renderSvg & validateSvg", () => {
+  it("routes the original question and retrieved context to the RAG model before streaming", () => {
+    const rag = getTemplateById("rag");
+    assert.ok(rag);
+    const { spec } = parseDiagram(rag.source);
+    const inputs = spec.edges.filter((edge) => edge.to === "llm").map((edge) => edge.from);
+    assert.deepEqual(inputs.sort(), ["api", "retrieve"]);
+    assert.ok(spec.edges.some((edge) => edge.from === "llm" && edge.to === "stream"));
+    assert.ok(spec.edges.some((edge) => edge.from === "stream" && edge.to === "client"));
+  });
+
   it("compiles all built-in templates into GitHub-CSP-safe zero-JS animated SVGs", () => {
     for (const tpl of TEMPLATES) {
       const { svg, errors, validation } = compileDiagram(tpl.source);
