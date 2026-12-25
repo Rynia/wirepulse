@@ -21,7 +21,7 @@ npx wirepulse repo . -o architecture.svg
 npx wirepulse studio
 ```
 
-**[Open Live Studio ↗](https://rynia.github.io/wirepulse/)** · [Quick start](#quick-start) · [Contribute](https://github.com/Rynia/wirepulse/contribute)
+**[Open Live Studio ↗](https://rynia.github.io/wirepulse/)** · [Quick start](#quick-start) · [Contribute](https://github.com/Rynia/wirepulse/contribute) · [Discord](https://ryniastudios.com.tr/discord/github)
 
 Pure TypeScript. Zero runtime dependencies.
 
@@ -40,6 +40,8 @@ npx wirepulse repo Rynia/wirepulse -o docs/architecture.svg
 # Check that the output is safe for a GitHub README
 npx wirepulse validate docs/architecture.svg
 ```
+
+Share your diagrams, get feedback, or help shape v0.8.0 on [Discord](https://ryniastudios.com.tr/discord/github).
 
 ## Contributing
 

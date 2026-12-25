@@ -2,6 +2,10 @@
 
 Thank you for helping make **`wirepulse`** the best open-source animated architecture diagram tool for GitHub READMEs!
 
+## Need a Hand?
+
+Discuss implementation ideas, ask questions, and meet other contributors on [Discord](https://ryniastudios.com.tr/discord/contribute) (completely optional).
+
 ## Local Development
 
 Requirements: **Node.js 20+**
