@@ -60,3 +60,22 @@ test("CSP hazard checks ignore inert text but still reject real hazards", () => 
   assert.ok(codes(svgWith('<text x="1" y="10"><style>@import url(evil.css);</style></text>')).includes("external-css-import"));
   assert.ok(codes(svgWith("<title><style>@import url(evil.css);</style></title>")).includes("external-css-import"));
 });
+
+test("real @import rules in <style> are rejected even with comments, CDATA or prefixes", () => {
+  const cases = [
+    // CDATA inside <style> containing "> <text>" must not hide the CSS that follows.
+    "<style><![CDATA[ > <text> ]]>@import url(https://evil.test/a.css);</style>",
+    // Comment inside <style> containing "> <text>" must not hide the CSS that follows.
+    "<style><!-- > <text> -->@import url(https://evil.test/a.css);</style>",
+    // Quote inside a comment must not confuse tag matching around a nested <style>.
+    '<title><!-- " --><style><!-- " -->@import url(https://evil.test/a.css);</style></title>',
+    '<text><!-- " --><style><!-- " -->@import url(https://evil.test/a.css);</style></text>',
+    // Namespace-prefixed <style> nested in <text> is still a style element.
+    '<text><s:style xmlns:s="http://www.w3.org/2000/svg">@import url(https://evil.test/a.css);</s:style></text>',
+  ];
+  for (const body of cases) {
+    const svg = svgWith(body);
+    assert.ok(codes(svg).includes("external-css-import"), `expected external-css-import for ${body}`);
+    assert.equal(validateSvg(svg).githubSafe, false, `expected githubSafe false for ${body}`);
+  }
+});
