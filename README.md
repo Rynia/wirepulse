@@ -266,7 +266,7 @@ npx wirepulse import compose.yaml -o stack.wp
 npx wirepulse import compose.yaml -o stack.wp --strict
 ```
 
-Compose imports show named-volume counts and explicit network names on service badges alongside the published port. Only declared `depends_on` relationships create edges. The conditions `service_healthy` and `service_completed_successfully` become the edge labels `healthy` and `completed successfully`.
+Compose imports show named-volume counts and explicit network names on service badges alongside the published port. Only declared `depends_on` relationships create edges. The conditions `service_healthy` and `service_completed_successfully` become the edge labels `healthy` and `completed successfully`. Dependencies with `required: false` are drawn as dashed edges labeled `optional`, or `healthy (optional)` and `completed successfully (optional)` when combined with those conditions.
 
 </details>
 
