@@ -128,10 +128,41 @@ npx wirepulse repo . -o docs/architecture.svg --no-workspaces
 
 The Live Studio does the same for a public repository URL (`From GitHub Repo`).
 
+### Bento profile cards
+
+Generate a small set of self-contained profile cards from a local JSON snapshot. No GitHub token, remote service, or runtime dependencies are needed. For example, save this as `profile.json`:
+
+```json
+{
+  "name": "Example Developer",
+  "headline": "Building small tools for the web",
+  "bio": "I like readable code, diagrams, and open-source projects.",
+  "stats": [
+    { "label": "Projects", "value": 4 },
+    { "label": "Languages", "value": "3" }
+  ],
+  "stack": ["TypeScript", "Node.js", "PostgreSQL", "Docker"],
+  "projects": [
+    { "name": "Demo toolkit", "description": "A tiny command-line toolkit." },
+    { "name": "Example API", "description": "A self-contained sample API." }
+  ]
+}
+```
+
+Run this from the directory containing your README:
+
+```bash
+npx wirepulse profile profile.json -o assets/profile > profile-snippet.md
+```
+
+The command writes eight SVGs: `hero-light.svg` / `hero-dark.svg`, `stats-*`, `stack-*`, and `projects-*`. Copy the generated picture markup from `profile-snippet.md` into your README and commit the SVGs alongside it. The two narrow cards sit side by side when space allows and wrap when it does not; GitHub README images scale to the available width. The light and dark sources use wirepulse's existing Paper and Midnight palettes, with a light fallback. Regenerate after changing the JSON; no live metrics are fetched. Only include information you want published.
+
+Only `name` is required. `headline` and `bio` are optional; `stats` accepts up to four label/value pairs (string or finite numeric values), `stack` up to eight technology names, and `projects` up to three name/description pairs. Omitted arrays produce empty cards. Long display text wraps or is abbreviated, with full text retained in the accessible descriptions and image alt text. Invalid field types or excessive entries fail before any SVG is written. The default output directory is `profile/`; use the same command to regenerate existing card files.
+
 ### Options
 
 ```text
--o, --out <path>     Output SVG path (default: <input>.svg)
+-o, --out <path>     Output SVG path (default: <input>.svg); profile output directory (default: profile)
 -t, --theme <name>   Override theme
 --light-dark         Emit -light.svg and -dark.svg and print a <picture> snippet
 --speed <num>        Animation speed multiplier
