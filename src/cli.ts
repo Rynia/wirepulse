@@ -11,6 +11,7 @@ import {
   extractSourceFromSvg,
   generateWirepulseFromSnapshot,
   isDockerComposeSource,
+  parseDiagram,
   parseGitHubRepoRef,
   startMcpServer,
   VERSION,
@@ -149,7 +150,8 @@ function buildOnce(
     console.log(`<picture>`);
     console.log(`  <source media="(prefers-color-scheme: dark)" srcset="${path.basename(darkPath)}" />`);
     console.log(`  <source media="(prefers-color-scheme: light)" srcset="${path.basename(lightPath)}" />`);
-    console.log(`  <img alt="Architecture Diagram" src="${path.basename(darkPath)}" />`);
+    const alt = parseDiagram(source).spec.mode === "sequence" ? "Sequence Diagram" : "Architecture Diagram";
+    console.log(`  <img alt="${alt}" src="${path.basename(darkPath)}" />`);
     console.log(`</picture>`);
     return lightRes.validation.githubSafe && darkRes.validation.githubSafe;
   }

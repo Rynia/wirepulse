@@ -25,6 +25,7 @@ export type AccentColor =
 export type FlowStyle = "packet" | "dash" | "pulse" | "solid";
 export type FlowSpeed = "slow" | "normal" | "fast";
 export type LayoutDirection = "LR" | "TB";
+export type LayoutMode = "architecture" | "sequence";
 export type CurveStyle = "smooth" | "ortho" | "straight";
 
 export interface DiagramGroup {
@@ -64,6 +65,7 @@ export interface DiagramEdge {
 export interface DiagramSpec {
   title?: string;
   subtitle?: string;
+  mode?: LayoutMode;
   theme: ThemeName;
   direction: LayoutDirection;
   speed: FlowSpeed;
@@ -120,6 +122,7 @@ export interface LayoutEdge {
   reversePathD: string;
   labelX: number;
   labelY: number;
+  labelWidth?: number;
   startX: number;
   startY: number;
   endX: number;
@@ -134,6 +137,7 @@ export interface LayoutResult {
   nodes: LayoutNode[];
   groups: LayoutGroup[];
   edges: LayoutEdge[];
+  lifelines?: Array<{ actorId: string; x: number; startY: number; endY: number }>;
   stepX?: number;
   stepY?: number;
 }
