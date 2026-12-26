@@ -41,6 +41,12 @@ npx wirepulse repo Rynia/wirepulse -o docs/architecture.svg
 npx wirepulse validate docs/architecture.svg
 ```
 
+Or paste into your AI coding agent (Claude Code, Codex, Antigravity, Cursor):
+
+```text
+Generate an animated architecture diagram for this repository with `npx wirepulse repo . -o docs/architecture.svg`, validate it with `npx wirepulse validate docs/architecture.svg`, and embed it in README.md.
+```
+
 Share your diagrams, get feedback, or help shape v0.8.0 on [Discord](https://ryniastudios.com.tr/discord/github).
 
 ## Contributing
@@ -122,10 +128,41 @@ npx wirepulse repo . -o docs/architecture.svg --no-workspaces
 
 The Live Studio does the same for a public repository URL (`From GitHub Repo`).
 
+### Bento profile cards
+
+Generate a small set of self-contained profile cards from a local JSON snapshot. No GitHub token, remote service, or runtime dependencies are needed. For example, save this as `profile.json`:
+
+```json
+{
+  "name": "Example Developer",
+  "headline": "Building small tools for the web",
+  "bio": "I like readable code, diagrams, and open-source projects.",
+  "stats": [
+    { "label": "Projects", "value": 4 },
+    { "label": "Languages", "value": "3" }
+  ],
+  "stack": ["TypeScript", "Node.js", "PostgreSQL", "Docker"],
+  "projects": [
+    { "name": "Demo toolkit", "description": "A tiny command-line toolkit." },
+    { "name": "Example API", "description": "A self-contained sample API." }
+  ]
+}
+```
+
+Run this from the directory containing your README:
+
+```bash
+npx wirepulse profile profile.json -o assets/profile > profile-snippet.md
+```
+
+The command writes eight SVGs: `hero-light.svg` / `hero-dark.svg`, `stats-*`, `stack-*`, and `projects-*`. Copy the generated picture markup from `profile-snippet.md` into your README and commit the SVGs alongside it. The two narrow cards sit side by side when space allows and wrap when it does not; GitHub README images scale to the available width. The light and dark sources use wirepulse's existing Paper and Midnight palettes, with a light fallback. Regenerate after changing the JSON; no live metrics are fetched. Only include information you want published.
+
+Only `name` is required. `headline` and `bio` are optional; `stats` accepts up to four label/value pairs (string or finite numeric values), `stack` up to eight technology names, and `projects` up to three name/description pairs. Omitted arrays produce empty cards. Long display text wraps or is abbreviated, with full text retained in the accessible descriptions and image alt text. Invalid field types or excessive entries fail before any SVG is written. The default output directory is `profile/`; use the same command to regenerate existing card files.
+
 ### Options
 
 ```text
--o, --out <path>     Output SVG path (default: <input>.svg)
+-o, --out <path>     Output SVG path (default: <input>.svg); profile output directory (default: profile)
 -t, --theme <name>   Override theme
 --light-dark         Emit -light.svg and -dark.svg and print a <picture> snippet
 --speed <num>        Animation speed multiplier
@@ -177,11 +214,32 @@ Built-in community palettes include [Catppuccin Mocha](https://catppuccin.com/pa
 ### Layout, Styling & Animation Reference
 
 - **Automatic Layered Layout:** Omit coordinates and `wirepulse` computes a clean topological layout with barycenter crossing minimization. Override any node with `col=1 row=2` (or drag it in Studio!).
+- **Sequence Layout:** Set `mode: sequence` to lay out actors from left to right in node declaration order and messages from top to bottom in edge declaration order. Lifelines and horizontal arrows show request/response flows, including self-messages. See the example below.
 - **Flow Types:** `flow=packet` (glowing moving data packets), `flow=dash` (flowing dashed wire), `flow=pulse` (traveling light wave), `flow=solid` (clean static wire).
 - **Bidirectional Wires:** Use `<->` (or `bidir=true`) for two-way arrowheads and reverse-direction return packets.
 - **Themes:** `auto` (adapts seamlessly to GitHub Light & Dark via `@media (prefers-color-scheme: dark)`), `midnight`, `linear`, `blueprint`, `terminal`, `paper`, `catppuccin`, `nord`, `gruvbox`, `solarized`, `dracula`, `tokyo-night`.
 - **Accents:** `cyan`, `violet`, `emerald`, `amber`, `rose`, `blue`, `orange`, `slate`.
 - **Built-In Inline Vector Icons:** `browser`, `terminal`, `server`, `database`, `bolt`, `cache`, `queue`, `shield`, `sparkles`, `ai`, `cpu`, `git`, `globe`, `cloud`, `box`, `user`, `mobile`, `code`, `lock`, `plug`, `layers`, `storage`, `chart`, `mail`, `clock`, `key`, `search`, `check`, `api`, `lambda`.
+
+### Sequence diagrams
+
+```yaml
+title: Order request
+mode: sequence
+theme: auto
+
+node client "Client" icon=browser color=cyan
+node api "Orders API" icon=server color=violet
+node db "Orders DB" icon=database color=emerald
+
+client -> api "POST /orders" flow=packet
+api -> api "validate input" flow=solid
+api -> db "INSERT order" flow=packet
+db -> api "order ID" flow=dash
+api -> client "201 Created" flow=dash
+```
+
+Compile the runnable [sequence example](examples/sequence.wp) with `npx wirepulse build examples/sequence.wp --light-dark`, or paste it into Studio. Declare actors with `node`; actors introduced only by edges are placed after explicitly declared actors. Each edge is a distinct message row, so write a response as its own edge in the opposite direction. `<->` keeps both arrowheads on a single row. Theme, animation, icons, labels, and node styling work as usual. Sequence diagrams use horizontal actor order rather than `direction`, `col`/`row`, `x`/`y`, group boxes, or edge `curve` overrides. Reorder node declarations instead of dragging them in Studio. JSON diagrams can use the same mode with `"mode": "sequence"`. Omit `mode` (or use `mode: architecture`) for the existing architecture layout.
 
 </details>
 
