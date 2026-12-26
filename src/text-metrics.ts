@@ -1,6 +1,6 @@
 /**
  * Dependency-free text measurement for node sizing. Widths are estimates in em
- * units per code point, so results are identical in Node and in the browser.
+ * units per grapheme cluster, using the same rules in Node and in the browser.
  */
 
 export const MIN_NODE_W = 204;
@@ -25,7 +25,38 @@ export interface NodeMetrics {
   subLine?: string;
 }
 
-function charEm(ch: string): number {
+const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+const PRINTABLE_ASCII = /^[ -~]*$/;
+
+function* graphemes(text: string): Iterable<string> {
+  // Printable ASCII already iterates one cluster at a time.
+  if (PRINTABLE_ASCII.test(text)) {
+    yield* text;
+    return;
+  }
+  for (const { segment } of segmenter.segment(text)) yield segment;
+}
+
+function trimLabel(text: string, endOnly = false): string {
+  const trimmed = endOnly ? text.trimEnd() : text.trim();
+  if (trimmed === text || PRINTABLE_ASCII.test(text)) return trimmed;
+
+  // Whitespace can be part of a visible cluster, e.g. a space with an accent.
+  const parts = Array.from(graphemes(text));
+  let start = 0;
+  let end = parts.length;
+  while (!endOnly && start < end && !parts[start].trim()) start++;
+  while (end > start && !parts[end - 1].trim()) end--;
+  return parts.slice(start, end).join("");
+}
+
+function clusterEm(cluster: string): number {
+  // Emoji presentation sequences and keycaps occupy a full cell even
+  // when their base (e.g. a heart or a digit) would normally be narrower.
+  if (/\p{Emoji_Presentation}|\p{Emoji}\uFE0F|[#*0-9]\u20E3/u.test(cluster)) return 1;
+  const ch = cluster.normalize("NFC").match(/[^\p{Mark}\u200C\u200D]/u)?.[0];
+  if (!ch) return 0;
   if (ch.codePointAt(0)! >= 0x2e80) return 1;
   if (NARROW.has(ch)) return 0.3;
   if (ch === " ") return 0.28;
@@ -38,27 +69,24 @@ function charEm(ch: string): number {
 
 export function estimateTextWidth(text: string, fontPx: number, bold = false): number {
   let em = 0;
-  for (const ch of Array.from(text.normalize("NFC"))) em += charEm(ch);
+  for (const ch of graphemes(text)) em += clusterEm(ch);
   return Math.ceil(em * fontPx * (bold ? 1.06 : 1));
 }
 
 export function truncateToWidth(text: string, maxPx: number, fontPx: number, bold = false): string {
   const scale = fontPx * (bold ? 1.06 : 1);
-  const chars = Array.from(text.normalize("NFC"));
-  let totalEm = 0;
-  for (const ch of chars) totalEm += charEm(ch);
-  if (Math.ceil(totalEm * scale) <= maxPx) return text;
-
-  const ellipsisEm = charEm("…");
+  const ellipsisEm = clusterEm("…");
   let em = 0;
-  let kept = "";
-  for (const ch of chars) {
-    const nextEm = em + charEm(ch);
-    if (Math.ceil((nextEm + ellipsisEm) * scale) > maxPx) break;
-    em = nextEm;
-    kept += ch;
+  let end = 0;
+  for (const cluster of graphemes(text)) {
+    em += clusterEm(cluster);
+    if (Math.ceil(em * scale) > maxPx) {
+      if (Math.ceil(ellipsisEm * scale) > maxPx) return "";
+      return trimLabel(text.slice(0, end), true) + "…";
+    }
+    if (Math.ceil((em + ellipsisEm) * scale) <= maxPx) end += cluster.length;
   }
-  return `${kept.trimEnd()}…`;
+  return text;
 }
 
 export function wrapLabel(
@@ -68,12 +96,12 @@ export function wrapLabel(
   bold = false,
   maxLines = 2
 ): string[] {
-  const fits = (s: string) => estimateTextWidth(s.trim(), fontPx, bold) <= maxPx;
+  const fits = (s: string) => estimateTextWidth(trimLabel(s), fontPx, bold) <= maxPx;
 
   // Split after each break character so the separator stays on the upper line
   const segments: string[] = [];
   let segment = "";
-  for (const ch of Array.from(text.normalize("NFC"))) {
+  for (const ch of graphemes(text)) {
     segment += ch;
     if (BREAK_AFTER.has(ch)) {
       segments.push(segment);
@@ -86,7 +114,7 @@ export function wrapLabel(
   const lines: string[] = [];
   let line = "";
   const flush = () => {
-    if (line.trim()) lines.push(line);
+    if (trimLabel(line)) lines.push(line);
     line = "";
   };
 
@@ -100,7 +128,7 @@ export function wrapLabel(
       line = seg;
       continue;
     }
-    for (const ch of Array.from(seg)) {
+    for (const ch of graphemes(seg)) {
       if (line && !fits(line + ch)) flush();
       line += ch;
     }
@@ -109,10 +137,10 @@ export function wrapLabel(
 
   if (lines.length === 0) return [""];
   if (lines.length > maxLines) {
-    const rest = lines.slice(maxLines - 1).join("").trim();
+    const rest = trimLabel(lines.slice(maxLines - 1).join(""));
     lines.splice(maxLines - 1, lines.length, truncateToWidth(rest, maxPx, fontPx, bold));
   }
-  return lines.map((l) => l.trim());
+  return lines.map((l) => trimLabel(l));
 }
 
 export function measureNode(node: {
