@@ -161,7 +161,7 @@ function parseTopLevelEdge(line: string): TopLevelEdgeMatch | null {
       if (ch === quote && line[i - 1] !== "\\") quote = null;
       continue;
     }
-    if (ch === '"' || ch === "'") {
+    if ((ch === '"' || ch === "'") && /(^|[\[({|])\s*$/.test(line.slice(0, i))) {
       quote = ch;
       continue;
     }
@@ -191,10 +191,12 @@ function parseTopLevelEdge(line: string): TopLevelEdgeMatch | null {
     }
     if (square > 0 || paren > 0 || brace > 0) continue;
 
-    // Inline label forms: A -- label --> B, A -. label .-> B, A == label ==> B
-    if (i > 0 && /\s/.test(line[i - 1])) {
+    // Inline label forms (spaced and compact): A -- label --> B, A--label-->B, A-.label.->B, A==label==>B
+    if (i > 0) {
       const rest = line.slice(i);
-      const mInline = /^(?:--\s+(.+?)\s+-->|-\.\s+(.+?)\s+\.->|==\s+(.+?)\s+==>)\s*(.+)$/.exec(rest);
+      const mInline = /\s/.test(line[i - 1])
+        ? /^(?:--\s+(.+?)\s+-->|-\.\s+(.+?)\s+\.->|==\s+(.+?)\s+==>)\s*(.+)$/.exec(rest)
+        : /^(?:--([^\s->][^>]*?)-->|-\.([^\s.].*?)\.->|==([^\s=>][^>]*?)==>)\s*(.+)$/.exec(rest);
       if (mInline) {
         const fromRaw = line.slice(0, i).trim();
         const toRaw = mInline[4].trim();
@@ -236,7 +238,7 @@ function parseTopLevelEdge(line: string): TopLevelEdgeMatch | null {
 
 /** True when an arrow remains outside node labels, i.e. a chained `A --> B --> C`. */
 function hasExtraArrow(token: string): boolean {
-  const bare = token.replace(/"[^"]*"|'[^']*'|\[[^\]]*\]|\([^)]*\)|\{[^}]*\}/g, "");
+  const bare = token.replace(/\[[^\]]*\]|\([^)]*\)|\{[^}]*\}|"[^"]*"|'[^']*'/g, "");
   return ARROW_RE.test(bare);
 }
 

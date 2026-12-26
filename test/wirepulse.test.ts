@@ -508,6 +508,35 @@ A["a --> b; c"]-->B["d;e"];
     assert.ok(source.includes('node B "d;e"'));
     assert.ok(source.includes("A -> B"));
   });
+
+  it("handles apostrophes and quotes inside unquoted node labels", () => {
+    const mmd = `
+flowchart LR
+A[Bob's app] --> B[API]
+C[5" disk] --> D[Storage]
+`;
+    const { source, warnings } = convertMermaidWithWarnings(mmd);
+    assert.deepEqual(warnings, []);
+    assert.ok(source.includes('node A "Bob\'s app"'));
+    assert.ok(source.includes('node B "API"'));
+    assert.ok(source.includes("A -> B"));
+    assert.ok(source.includes('node C "5\\" disk"'));
+    assert.ok(source.includes("C -> D"));
+  });
+
+  it("parses compact inline edge labels without surrounding spaces", () => {
+    const mmd = `
+flowchart LR
+A--yes-->B
+B-.retry.->C
+C==fast==>D
+`;
+    const { source, warnings } = convertMermaidWithWarnings(mmd);
+    assert.deepEqual(warnings, []);
+    assert.ok(source.includes('A -> B "yes"'));
+    assert.ok(source.includes('B -> C "retry"'));
+    assert.ok(source.includes('C -> D "fast"'));
+  });
 });
 
 describe("Repo analyzer", () => {
