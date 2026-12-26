@@ -724,6 +724,7 @@ function routeDiagramEdges(
   }
 
   const layoutEdges: LayoutEdge[] = [];
+  const detourLanes = new Map<string, number>();
   let specialBounds: Bounds | undefined;
   for (const edge of edges) {
     const src = nodes.get(edge.from);
@@ -744,7 +745,10 @@ function routeDiagramEdges(
           src, dst, outIdx, outCounts.get(edge.from) ?? 1,
           inIdx, inCounts.get(edge.to) ?? 1, curve, reciprocal, labelHalfW
         );
-    const detoured = isLoop ? null : detourAroundNodes(baseRoute, src, dst, nodes, curve, labelHalfW);
+    const pairKey = `${edge.from}\0${edge.to}`;
+    const laneIdx = detourLanes.get(pairKey) ?? 0;
+    const detoured = isLoop ? null : detourAroundNodes(baseRoute, src, dst, nodes, curve, labelHalfW, laneIdx);
+    if (detoured) detourLanes.set(pairKey, laneIdx + 1);
     const route = detoured ?? baseRoute;
     const { bounds, ...routed } = route;
     if (isLoop || reciprocal || detoured) {
@@ -869,7 +873,8 @@ function detourAroundNodes(
   dst: LayoutNode,
   nodes: Map<string, LayoutNode>,
   curve: "smooth" | "ortho" | "straight",
-  labelHalfWidth: number
+  labelHalfWidth: number,
+  laneIdx = 0
 ): Route | null {
   const samples = sampleRoutePoints(route);
   const pad = 4;
@@ -898,7 +903,8 @@ function detourAroundNodes(
 
   if (horizontal) {
     const maxBottom = Math.max(...blocking.map((n) => n.y + n.height));
-    const targetY = Math.round(maxBottom + 24 + LABEL_HEIGHT / 2);
+    const laneStep = LABEL_HEIGHT + LABEL_GAP + 8;
+    const targetY = Math.round(maxBottom + 24 + LABEL_HEIGHT / 2 + laneIdx * laneStep);
     const midX = Math.round((route.startX + route.endX) / 2);
     if (curve === "smooth") {
       const ctrlY = Math.round((targetY - 0.125 * (route.startY + route.endY)) / 0.75);
@@ -914,19 +920,20 @@ function detourAroundNodes(
   }
 
   const maxRight = Math.max(...blocking.map((n) => n.x + n.width));
-  const targetX = Math.round(maxRight + 16 + labelHalfWidth);
+  const targetX = Math.round(maxRight + 16 + labelHalfWidth + laneIdx * 28);
   const midY = Math.round((route.startY + route.endY) / 2);
+  const labelY = midY + laneIdx * (LABEL_HEIGHT + LABEL_GAP);
   if (curve === "smooth") {
     const ctrlX = Math.round((targetX - 0.125 * (route.startX + route.endX)) / 0.75);
     const span = route.endY - route.startY;
     const c1: Point = [ctrlX, Math.round(route.startY + span * 0.2)];
     const c2: Point = [ctrlX, Math.round(route.endY - span * 0.2)];
-    return routeFromPoints([start, c1, c2, end], true, targetX, midY);
+    return routeFromPoints([start, c1, c2, end], true, targetX, labelY);
   }
   const offset = route.endY >= route.startY ? 18 : -18;
   const b1: Point = [targetX, route.startY + offset];
   const b2: Point = [targetX, route.endY - offset];
-  return routeFromPoints([start, b1, b2, end], false, targetX, midY);
+  return routeFromPoints([start, b1, b2, end], false, targetX, labelY);
 }
 
 function routeEdge(
