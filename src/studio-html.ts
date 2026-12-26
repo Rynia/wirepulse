@@ -441,6 +441,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     }
     #svg-container g.wp-node { cursor: grab; }
     #svg-container g.wp-node:active { cursor: grabbing; }
+    #svg-container svg[data-wp-mode="sequence"] g.wp-node { cursor: default; }
     #svg-container g.wp-node:hover .wp-node-card {
       stroke: var(--accent);
       stroke-width: 1.75;
@@ -882,6 +883,10 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     function attachNodeDragHandlers() {
       const svgEl = svgContainer.querySelector('svg');
       if (!svgEl) return;
+      const sequence = svgEl.getAttribute('data-wp-mode') === 'sequence';
+      document.getElementById('preview-hint').textContent = sequence
+        ? 'Edit actor order in the source' : 'Drag any node to snap to grid';
+      if (sequence) return;
       const nodes = svgEl.querySelectorAll('g.wp-node');
 
       nodes.forEach((g) => {

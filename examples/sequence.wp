@@ -1,0 +1,13 @@
+title: Order request
+mode: sequence
+theme: auto
+
+node client "Client" icon=browser color=cyan
+node api "Orders API" icon=server color=violet
+node db "Orders DB" icon=database color=emerald
+
+client -> api "POST /orders" flow=packet
+api -> api "validate input" flow=solid
+api -> db "INSERT order" flow=packet
+db -> api "order ID" flow=dash
+api -> client "201 Created" flow=dash

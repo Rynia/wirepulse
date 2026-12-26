@@ -30,7 +30,7 @@ const MCP_TOOLS = [
       properties: {
         source: {
           type: "string",
-          description: "Diagram source in wirepulse .wp DSL, JSON, or Mermaid flowchart syntax.",
+          description: "Diagram source in wirepulse .wp DSL or JSON (optional mode: sequence), or Mermaid flowchart syntax.",
         },
         theme: {
           type: "string",

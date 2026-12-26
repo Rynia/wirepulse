@@ -95,3 +95,6 @@ export { TEMPLATES, getTemplateById } from "./templates.js";
 export { startStudioServer } from "./studio.js";
 export { buildStudioHtml } from "./studio-html.js";
 export { startMcpServer, handleMcpRequest } from "./mcp.js";
+
+export { parseProfileConfig, generateProfileCards, buildProfileReadme } from "./profile.js";
+export type { ProfileConfig, ProfileCard, ProfileTheme } from "./profile.js";

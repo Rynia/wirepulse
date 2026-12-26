@@ -9,6 +9,7 @@ import type {
   LayoutResult,
 } from "./types.js";
 import { MIN_NODE_W, NODE_H_1, measureNode } from "./text-metrics.js";
+import { layoutSequence } from "./sequence-layout.js";
 
 type MovableBlock = { nodes: DiagramNode[]; slots: number[] };
 
@@ -29,6 +30,7 @@ const GROUP_PAD_BOTTOM = 20;
  * while respecting any explicit `col`/`row` or `x`/`y` coordinates on nodes.
  */
 export function layoutDiagram(spec: DiagramSpec): LayoutResult {
+  if (spec.mode === "sequence") return layoutSequence(spec);
   const hasHeader = Boolean(spec.title || spec.subtitle);
   const headerHeight = hasHeader ? HEADER_H : 0;
 
@@ -628,6 +630,80 @@ function staggerParallelReciprocalLabels(
         lane[i][axis] = Math.round(sign * (positions[i] - shift));
       }
     }
+  }
+
+  resolveReciprocalLabelCollisions(edges, nodes, reciprocalEdges);
+}
+
+function rectsOverlap(
+  ax1: number, ay1: number, ax2: number, ay2: number,
+  bx1: number, by1: number, bx2: number, by2: number,
+  pad: number
+): boolean {
+  return ax1 < bx2 + pad && ax2 + pad > bx1 && ay1 < by2 + pad && ay2 + pad > by1;
+}
+
+function resolveReciprocalLabelCollisions(
+  edges: LayoutEdge[], nodes: Map<string, LayoutNode>, reciprocalEdges: Set<DiagramEdge>
+): void {
+  const labeled = edges.filter((e) => e.edge.label && reciprocalEdges.has(e.edge));
+  if (labeled.length === 0) return;
+
+  const nodeList = Array.from(nodes.values());
+  const halfH = LABEL_HEIGHT / 2;
+  const nodePad = 4;
+
+  const hitsNode = (cx: number, cy: number, halfW: number): boolean =>
+    nodeList.some((n) => rectsOverlap(cx - halfW, cy - halfH, cx + halfW, cy + halfH, n.x, n.y, n.x + n.width, n.y + n.height, nodePad));
+
+  const hitsPlaced = (cx: number, cy: number, halfW: number, placed: LayoutEdge[]): boolean =>
+    placed.some((other) => {
+      const ohw = edgeLabelHalfWidth(other.edge);
+      return rectsOverlap(cx - halfW, cy - halfH, cx + halfW, cy + halfH, other.labelX - ohw, other.labelY - halfH, other.labelX + ohw, other.labelY + halfH, LABEL_GAP);
+    });
+
+  const placed: LayoutEdge[] = [];
+  const needRelocate: LayoutEdge[] = [];
+  for (const item of labeled) {
+    const hw = edgeLabelHalfWidth(item.edge);
+    if (!hitsNode(item.labelX, item.labelY, hw) && !hitsPlaced(item.labelX, item.labelY, hw, placed)) {
+      placed.push(item);
+    } else {
+      needRelocate.push(item);
+    }
+  }
+
+  for (const item of needRelocate) {
+    const hw = edgeLabelHalfWidth(item.edge);
+    const ox = item.labelX;
+    const oy = item.labelY;
+    let bestX = ox;
+    let bestY = oy;
+    let bestDist = Infinity;
+
+    for (let ring = 1; ring <= 18; ring++) {
+      const step = 14;
+      const maxOff = ring * step;
+      for (let dx = -maxOff; dx <= maxOff; dx += step) {
+        for (let dy = -maxOff; dy <= maxOff; dy += step) {
+          if (Math.abs(dx) !== maxOff && Math.abs(dy) !== maxOff) continue;
+          const cx = Math.round(ox + dx);
+          const cy = Math.round(oy + dy);
+          const dist = dx * dx + dy * dy;
+          if (dist >= bestDist) continue;
+          if (!hitsNode(cx, cy, hw) && !hitsPlaced(cx, cy, hw, placed)) {
+            bestDist = dist;
+            bestX = cx;
+            bestY = cy;
+          }
+        }
+      }
+      if (bestDist < Infinity) break;
+    }
+
+    item.labelX = bestX;
+    item.labelY = bestY;
+    placed.push(item);
   }
 }
 

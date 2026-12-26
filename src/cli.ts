@@ -11,11 +11,13 @@ import {
   extractSourceFromSvg,
   generateWirepulseFromSnapshot,
   isDockerComposeSource,
+  parseDiagram,
   parseGitHubRepoRef,
   startMcpServer,
   VERSION,
 } from "./index.js";
 import type { RepoPreset } from "./repo-analyzer.js";
+import { buildProfileReadme, generateProfileCards } from "./profile.js";
 import { buildLocalSnapshot } from "./repo-local.js";
 import { startStudioServer } from "./studio.js";
 import { getTemplateById, TEMPLATES } from "./templates.js";
@@ -36,6 +38,7 @@ ${fmt("1", "USAGE")}
 
 ${fmt("1", "COMMANDS")}
   build <file>      Compile a .wp, .mmd (Mermaid), or .json diagram into an animated .svg
+  profile <file>    Generate themed Bento profile cards from a local JSON snapshot
   repo <target>     Auto-generate an animated SVG from a local folder (.) or GitHub repo (owner/repo)
   import <file>     Convert a Mermaid flowchart (.mmd) or Docker Compose (.yml/.yaml) into .wp
   watch <file>      Watch a diagram file and rebuild automatically on save
@@ -48,7 +51,7 @@ ${fmt("1", "COMMANDS")}
   templates         List all built-in architecture templates
 
 ${fmt("1", "OPTIONS")}
-  -o, --out <path>        Output SVG path (default: <input>.svg)
+  -o, --out <path>        Output SVG path (default: <input>.svg); profile output directory (default: profile)
   -t, --theme <name>      Override theme (${THEME_NAMES.join(", ")})
       --light-dark        Emit both -light.svg and -dark.svg + print <picture> Markdown
       --speed <num>       Animation speed multiplier (e.g. 0.5, 1, 1.5, 2)
@@ -70,6 +73,7 @@ ${fmt("1", "EXAMPLES")}
   npx wirepulse build architecture.wp -o docs/architecture.svg
   npx wirepulse build architecture.wp --light-dark
   npx wirepulse validate docs/architecture.svg
+  npx wirepulse profile profile.json -o assets/profile
 `;
 
 function openBrowser(url: string): void {
@@ -149,7 +153,8 @@ function buildOnce(
     console.log(`<picture>`);
     console.log(`  <source media="(prefers-color-scheme: dark)" srcset="${path.basename(darkPath)}" />`);
     console.log(`  <source media="(prefers-color-scheme: light)" srcset="${path.basename(lightPath)}" />`);
-    console.log(`  <img alt="Architecture Diagram" src="${path.basename(darkPath)}" />`);
+    const alt = parseDiagram(source).spec.mode === "sequence" ? "Sequence Diagram" : "Architecture Diagram";
+    console.log(`  <img alt="${alt}" src="${path.basename(darkPath)}" />`);
     console.log(`</picture>`);
     return lightRes.validation.githubSafe && darkRes.validation.githubSafe;
   }
@@ -284,6 +289,37 @@ async function main(): Promise<void> {
       console.log(`  ${fmt(color, issue.severity.toUpperCase())} [${issue.code}] ${issue.message}`);
     }
     if (!res.githubSafe) process.exit(1);
+    return;
+  }
+
+  if (cmd === "profile") {
+    if (positionals.length !== 2) {
+      console.error("Usage: wirepulse profile <profile.json> [-o directory]");
+      process.exit(2);
+    }
+    const inputPath = path.resolve(positionals[1]);
+    const outDir = path.resolve(values.out || "profile");
+    const config: unknown = JSON.parse(fs.readFileSync(inputPath, "utf8"));
+    const cards = generateProfileCards(config);
+    // Validate the whole snapshot and every output before creating files.
+    const files = cards.flatMap((card) => [
+      { path: path.join(outDir, `${card.id}-light.svg`), svg: card.light },
+      { path: path.join(outDir, `${card.id}-dark.svg`), svg: card.dark },
+    ]);
+    for (const file of files) {
+      const existing = fs.lstatSync(file.path, { throwIfNoEntry: false });
+      if (file.path === inputPath || (existing && !existing.isFile())) {
+        throw new Error(`Refusing to overwrite non-file or input: ${file.path}`);
+      }
+    }
+    const relativeDir = path.relative(process.cwd(), outDir);
+    if (path.isAbsolute(relativeDir)) throw new Error("Profile output must be reachable relative to the README directory");
+    const assetDir = relativeDir.split(path.sep).join("/");
+    const snippet = buildProfileReadme(cards, assetDir);
+    fs.mkdirSync(outDir, { recursive: true });
+    for (const file of files) fs.writeFileSync(file.path, file.svg, "utf8");
+    console.error(`${fmt("32", "✔")} Generated ${files.length} GitHub-CSP-safe profile cards in ${outDir}`);
+    console.log(snippet);
     return;
   }
 
