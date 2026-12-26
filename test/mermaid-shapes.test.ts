@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { convertMermaidToWirepulse } from "../src/mermaid.js";
+import { convertMermaidToWirepulse, convertMermaidWithWarnings } from "../src/mermaid.js";
 
 test("parses subroutine [[Label]] and double-circle (((Label))) without leaking delimiters", () => {
   const dsl = convertMermaidToWirepulse(`
@@ -52,4 +52,24 @@ flowchart LR;
   assert.match(dsl, /api -> worker flow=packet/);
   assert.match(dsl, /client <-> api flow=packet/);
   assert.match(dsl, /worker -> queue flow=dash/);
+});
+
+test("preserves arrows inside labels, supports compact inline labels, and warns on malformed dashes", () => {
+  const res = convertMermaidWithWarnings(`
+flowchart LR
+  A[a---b] --> B
+  C[x-->y]
+  D["step1-->step2"]
+  E--yes-->F
+  G==yes==>H
+  I----J
+`);
+  assert.match(res.source, /node A "a---b"/);
+  assert.match(res.source, /A -> B flow=packet/);
+  assert.match(res.source, /node C "x-->y"/);
+  assert.match(res.source, /node D "step1-->step2"/);
+  assert.match(res.source, /E -> F "yes" flow=packet/);
+  assert.match(res.source, /G -> H "yes" flow=pulse/);
+  assert.doesNotMatch(res.source, /node I /);
+  assert.ok(res.warnings.some((w) => w.source === "I----J"));
 });

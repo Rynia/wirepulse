@@ -154,6 +154,57 @@ function isUnparsedToken(token: string): boolean {
 }
 
 /**
+ * Replace content inside `"..."`, `'...'`, `[...]`, `(...)`, and `{...}` with spaces
+ * of identical length so edge regexes never match arrows inside node labels/quotes
+ * while match lengths still slice the original `line` cleanly.
+ */
+function maskNodeLabels(line: string): string {
+  const chars = line.split("");
+  let quote: string | null = null;
+  let depthSquare = 0;
+  let depthParen = 0;
+  let depthBrace = 0;
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    if (quote) {
+      chars[i] = "_";
+      if (ch === quote && chars[i - 1] !== "\\") quote = null;
+      continue;
+    }
+    if ((ch === '"' || ch === "'") && (depthSquare > 0 || depthParen > 0 || depthBrace > 0)) {
+      quote = ch;
+      chars[i] = "_";
+      continue;
+    }
+    if (ch === '"' && depthSquare === 0 && depthParen === 0 && depthBrace === 0) {
+      quote = ch;
+      chars[i] = "_";
+      continue;
+    }
+    if (ch === "[") depthSquare++;
+    else if (ch === "]" && depthSquare > 0) {
+      depthSquare--;
+      chars[i] = "_";
+      continue;
+    } else if (ch === "(") depthParen++;
+    else if (ch === ")" && depthParen > 0) {
+      depthParen--;
+      chars[i] = "_";
+      continue;
+    } else if (ch === "{") depthBrace++;
+    else if (ch === "}" && depthBrace > 0) {
+      depthBrace--;
+      chars[i] = "_";
+      continue;
+    }
+    if (depthSquare > 0 || depthParen > 0 || depthBrace > 0) {
+      chars[i] = "_";
+    }
+  }
+  return chars.join("");
+}
+
+/**
  * Detect whether a text string looks like a Mermaid flowchart/graph definition.
  */
 export function isMermaidSource(source: string): boolean {
@@ -280,38 +331,42 @@ export function convertMermaidWithWarnings(
     // 3) A --> B          or A -.-> B         or A ==> B         or A <--> B
     let matchedEdge = false;
 
+    const masked = maskNodeLabels(line);
+
     const pipeEdgeRe =
-      /^(.+?)\s*(<-->|<==>|<-.->|--->|-->|==>|-.->|---)\s*\|([^|]+)\|\s*(.+)$/;
+      /^(.+?)\s*(<-->|<==>|<-.->|--->|-->|==>|-.->|(?<!-)---(?!-))\s*\|([^|]+)\|\s*(.+)$/;
     const inlineLabelRe =
-      /^(.+?)\s*(?:--\s+(.+?)\s+-->|-\.\s+(.+?)\s+\.->|==\s+(.+?)\s+==>)\s*(.+)$/;
+      /^(.+?)\s*(?:--(?!>)\s*([^\s-](?:.*?[^\s-])?)\s*-->|-\.\s*([^\s.](?:.*?[^\s.])?)\s*\.->|==(?!>)\s*([^\s=](?:.*?[^\s=])?)\s*==>)\s*(.+)$/;
     const plainEdgeRe =
-      /^(.+?)\s*(<-->|<==>|<-.->|--->|-->|==>|-.->|---)\s*(.+)$/;
+      /^(.+?)\s*(<-->|<==>|<-.->|--->|-->|==>|-.->|(?<!-)---(?!-))\s*(.+)$/;
 
     let fromRaw = "";
     let toRaw = "";
     let edgeLabel: string | undefined;
     let arrow = "-->";
 
-    const mPipe = pipeEdgeRe.exec(line);
-    const mInline = !mPipe ? inlineLabelRe.exec(line) : null;
-    const mPlain = !mPipe && !mInline ? plainEdgeRe.exec(line) : null;
+    const mPipe = pipeEdgeRe.exec(masked);
+    const mInline = !mPipe ? inlineLabelRe.exec(masked) : null;
+    const mPlain = !mPipe && !mInline ? plainEdgeRe.exec(masked) : null;
 
     if (mPipe) {
-      fromRaw = mPipe[1];
+      fromRaw = line.slice(0, mPipe[1].length);
       arrow = mPipe[2];
-      edgeLabel = mPipe[3].trim().replace(/^["']|["']$/g, "");
-      toRaw = mPipe[4];
+      toRaw = line.slice(line.length - mPipe[4].length);
+      const middle = line.slice(mPipe[1].length, line.length - mPipe[4].length);
+      const labelMatch = /\|([^|]+)\|/.exec(middle);
+      edgeLabel = (labelMatch ? labelMatch[1] : mPipe[3]).trim().replace(/^["']|["']$/g, "");
       matchedEdge = true;
     } else if (mInline) {
-      fromRaw = mInline[1];
+      fromRaw = line.slice(0, mInline[1].length);
       edgeLabel = (mInline[2] || mInline[3] || mInline[4] || "").trim().replace(/^["']|["']$/g, "");
       arrow = mInline[3] ? "-.->" : mInline[4] ? "==>" : "-->";
-      toRaw = mInline[5];
+      toRaw = line.slice(line.length - mInline[5].length);
       matchedEdge = true;
     } else if (mPlain) {
-      fromRaw = mPlain[1];
+      fromRaw = line.slice(0, mPlain[1].length);
       arrow = mPlain[2];
-      toRaw = mPlain[3];
+      toRaw = line.slice(line.length - mPlain[3].length);
       matchedEdge = true;
     }
 
@@ -346,6 +401,11 @@ export function convertMermaidWithWarnings(
           });
         }
       }
+      continue;
+    }
+
+    if (/-{3,}|={2,}|-->|==>|-.->/.test(masked)) {
+      warn("Unrecognized statement ignored");
       continue;
     }
 
