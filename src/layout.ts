@@ -9,6 +9,7 @@ import type {
   LayoutResult,
 } from "./types.js";
 import { MIN_NODE_W, NODE_H_1, measureNode } from "./text-metrics.js";
+import { layoutSequence } from "./sequence-layout.js";
 
 type MovableBlock = { nodes: DiagramNode[]; slots: number[] };
 
@@ -29,6 +30,7 @@ const GROUP_PAD_BOTTOM = 20;
  * while respecting any explicit `col`/`row` or `x`/`y` coordinates on nodes.
  */
 export function layoutDiagram(spec: DiagramSpec): LayoutResult {
+  if (spec.mode === "sequence") return layoutSequence(spec);
   const hasHeader = Boolean(spec.title || spec.subtitle);
   const headerHeight = hasHeader ? HEADER_H : 0;
 

@@ -9,6 +9,7 @@ import type {
   FlowSpeed,
   FlowStyle,
   LayoutDirection,
+  LayoutMode,
   ParseError,
   ParseResult,
   ThemeName,
@@ -24,6 +25,12 @@ function parseAccent(val: string | undefined, fallback: AccentColor = "cyan"): A
   if (!val) return fallback;
   const lower = val.toLowerCase();
   return VALID_ACCENTS.has(lower) ? (lower as AccentColor) : fallback;
+}
+
+function parseLayoutMode(val: unknown): LayoutMode | undefined {
+  if (typeof val !== "string") return undefined;
+  const lower = val.toLowerCase();
+  return lower === "architecture" || lower === "sequence" ? lower : undefined;
 }
 
 function parseTheme(val: string | undefined): ThemeName {
@@ -189,6 +196,11 @@ function parseJsonDiagram(raw: string): ParseResult {
     if (typeof obj.title === "string") spec.title = obj.title;
     if (typeof obj.subtitle === "string") spec.subtitle = obj.subtitle;
     if (typeof obj.theme === "string") spec.theme = parseTheme(obj.theme);
+    if (obj.mode !== undefined) {
+      const mode = parseLayoutMode(obj.mode);
+      if (mode) spec.mode = mode;
+      else errors.push({ line: 1, message: "Unknown mode. Use architecture or sequence." });
+    }
     if (obj.direction === "TB" || obj.direction === "LR") {
       spec.direction = obj.direction;
     }
@@ -281,6 +293,7 @@ export function parseDiagram(source: string): ParseResult {
   };
   const errors: ParseError[] = [];
   const nodeMap = new Map<string, DiagramNode>();
+  const declaredActors = new Set<string>();
   const groupMap = new Map<string, DiagramGroup>();
   const lines = source.split(/\r?\n/);
 
@@ -291,8 +304,8 @@ export function parseDiagram(source: string): ParseResult {
     const rawLine = lines[i].trim();
     if (!rawLine || rawLine.startsWith("#") || rawLine.startsWith("//")) continue;
 
-    // Key: value header directives (title:, subtitle:, theme:, direction:, speed:)
-    const headerMatch = /^(title|subtitle|theme|direction|speed)\s*:\s*(.+)$/i.exec(rawLine);
+    // Key: value header directives (title:, subtitle:, theme:, mode:, direction:, speed:)
+    const headerMatch = /^(title|subtitle|theme|mode|direction|speed)\s*:\s*(.+)$/i.exec(rawLine);
     if (headerMatch) {
       const key = headerMatch[1].toLowerCase();
       const rawVal = headerMatch[2].trim();
@@ -308,6 +321,10 @@ export function parseDiagram(source: string): ParseResult {
           errors.push({ line: lineNum, message: `Unknown theme "${val}". Valid: ${THEME_NAMES.join(", ")}` });
         }
         spec.theme = parseTheme(val);
+      } else if (key === "mode") {
+        const mode = parseLayoutMode(val);
+        if (mode) spec.mode = mode;
+        else errors.push({ line: lineNum, message: "Unknown mode. Use architecture or sequence." });
       } else if (key === "direction") {
         const up = val.toUpperCase();
         if (up !== "LR" && up !== "TB") {
@@ -398,6 +415,7 @@ export function parseDiagram(source: string): ParseResult {
       };
 
       storeNode(spec, nodeMap, node);
+      declaredActors.add(id);
       continue;
     }
 
@@ -443,6 +461,14 @@ export function parseDiagram(source: string): ParseResult {
     });
   }
 
+  // Explicit actor declarations determine lifeline order; implicit endpoints
+  // follow in their original first-seen order. Keep architecture order intact.
+  if (spec.mode === "sequence") {
+    spec.nodes = [
+      ...[...declaredActors].map((id) => nodeMap.get(id)!),
+      ...spec.nodes.filter((node) => !declaredActors.has(node.id)),
+    ];
+  }
   return { spec, errors };
 }
 

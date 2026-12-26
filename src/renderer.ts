@@ -35,6 +35,7 @@ function legacyWidth(text: string, charPx: number): number {
  */
 export function renderSvg(spec: DiagramSpec, options: RenderOptions = {}): string {
   const layout = layoutDiagram(spec);
+  const sequence = spec.mode === "sequence";
   const theme = options.theme ?? spec.theme ?? "auto";
   const speedMul = options.speedMultiplier ?? 1;
   const paused = Boolean(options.paused);
@@ -197,7 +198,10 @@ export function renderSvg(spec: DiagramSpec, options: RenderOptions = {}): strin
       .wp-edge-flow, .wp-led-ring, .wp-live-dot {
         animation: none !important;
       }
-    }
+    }${sequence ? `
+    @media (prefers-reduced-motion: reduce) {
+      .wp-sequence-packets { display: none; }
+    }` : ""}
   </style>`;
 
   // Header
@@ -205,10 +209,13 @@ export function renderSvg(spec: DiagramSpec, options: RenderOptions = {}): strin
 
   // Groups
   const groupsMarkup = layout.groups.map(renderGroup).join("\n");
+  const lifelinesMarkup = layout.lifelines?.map(line =>
+    `  <line class="wp-lifeline" data-actor-id="${escXml(line.actorId)}" x1="${line.x}" y1="${line.startY}" x2="${line.x}" y2="${line.endY}" stroke="var(--wp-edge)" stroke-width="1.5" stroke-dasharray="5 6" stroke-opacity="0.75" aria-hidden="true" />`
+  ).join("\n") ?? "";
 
   // Edges (drawn below nodes)
   const edgesMarkup = layout.edges
-    .map((le, idx) => renderEdge(le, idx, spec.speed, speedMul, paused))
+    .map((le, idx) => renderEdge(le, idx, spec.speed, speedMul, paused, sequence))
     .join("\n");
 
   // Nodes
@@ -219,15 +226,16 @@ export function renderSvg(spec: DiagramSpec, options: RenderOptions = {}): strin
     ? `<text x="${layout.width - 18}" y="${layout.height - 14}" text-anchor="end" class="wp-watermark">wirepulse</text>`
     : "";
 
-  const ariaLabel = escXml(spec.title || "Animated Architecture Diagram");
+  const ariaLabel = escXml(spec.title || (sequence ? "Animated Sequence Diagram" : "Animated Architecture Diagram"));
 
   // Grid pitch for the Studio's drag-to-move
   const stepAttrs =
     (layout.stepX ? ` data-wp-step-x="${layout.stepX}"` : "") +
     (layout.stepY ? ` data-wp-step-y="${layout.stepY}"` : "");
+  const modeAttr = sequence ? ` data-wp-mode="sequence"` : "";
 
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${layout.width} ${layout.height}" width="${layout.width}" height="${layout.height}" role="img" aria-label="${ariaLabel}" class="wp-root"${stepAttrs}>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${layout.width} ${layout.height}" width="${layout.width}" height="${layout.height}" role="img" aria-label="${ariaLabel}" class="wp-root"${stepAttrs}${modeAttr}>`,
     `  <title>${ariaLabel}</title>`,
     defs,
     styleBlock,
@@ -239,6 +247,7 @@ export function renderSvg(spec: DiagramSpec, options: RenderOptions = {}): strin
     headerMarkup,
     `  <!-- Groups -->`,
     groupsMarkup,
+    lifelinesMarkup,
     `  <!-- Edges & Animated Packets -->`,
     edgesMarkup,
     `  <!-- Nodes -->`,
@@ -282,12 +291,14 @@ function renderEdge(
   index: number,
   defaultSpeed: FlowSpeed,
   speedMul: number,
-  paused: boolean
+  paused: boolean,
+  sequence = false
 ): string {
   const { edge, pathD, reversePathD, labelX, labelY, color } = le;
   const dur = speedToSeconds(edge.speed ?? defaultSpeed, speedMul);
   const pathId = `wp-path-${index}`;
   const revPathId = `wp-rpath-${index}`;
+  const packetClass = sequence ? ' class="wp-sequence-packets"' : "";
 
   const markerEnd = `marker-end="url(#wp-arrow-${color})"`;
   const markerStart = edge.bidir ? `marker-start="url(#wp-arrow-${color})"` : "";
@@ -323,7 +334,7 @@ function renderEdge(
       for (let p = 0; p < packetCount; p++) {
         const beginOffset = ((dur / packetCount) * p + (index % 4) * 0.22).toFixed(2);
         layers.push(
-          `    <g filter="url(#wp-glow)">`,
+          `    <g${packetClass} filter="url(#wp-glow)">`,
           `      <circle r="4.2" fill="var(--wp-${color})">`,
           `        <animateMotion dur="${dur}s" begin="-${beginOffset}s" repeatCount="indefinite" path="${pathD}" />`,
           `      </circle>`,
@@ -338,7 +349,7 @@ function renderEdge(
         const revBegin = (dur * 0.5).toFixed(2);
         layers.push(
           `    <path id="${revPathId}" d="${reversePathD}" fill="none" stroke="none" />`,
-          `    <g filter="url(#wp-glow)">`,
+          `    <g${packetClass} filter="url(#wp-glow)">`,
           `      <circle r="3.4" fill="var(--wp-${color})" opacity="0.85">`,
           `        <animateMotion dur="${(dur * 1.15).toFixed(2)}s" begin="-${revBegin}s" repeatCount="indefinite" path="${reversePathD}" />`,
           `      </circle>`,
@@ -350,7 +361,7 @@ function renderEdge(
 
   // Edge pill label
   if (edge.label) {
-    const labelW = Math.max(44, legacyWidth(edge.label, 6.4) + 16);
+    const labelW = le.labelWidth ?? Math.max(44, legacyWidth(edge.label, 6.4) + 16);
     const labelH = 20;
     layers.push(
       `    <rect x="${Math.round(labelX - labelW / 2)}" y="${Math.round(labelY - labelH / 2)}" width="${labelW}" height="${labelH}" rx="6" class="wp-edge-label-bg" />`,

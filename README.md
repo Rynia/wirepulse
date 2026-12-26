@@ -214,11 +214,32 @@ Built-in community palettes include [Catppuccin Mocha](https://catppuccin.com/pa
 ### Layout, Styling & Animation Reference
 
 - **Automatic Layered Layout:** Omit coordinates and `wirepulse` computes a clean topological layout with barycenter crossing minimization. Override any node with `col=1 row=2` (or drag it in Studio!).
+- **Sequence Layout:** Set `mode: sequence` to lay out actors from left to right in node declaration order and messages from top to bottom in edge declaration order. Lifelines and horizontal arrows show request/response flows, including self-messages. See the example below.
 - **Flow Types:** `flow=packet` (glowing moving data packets), `flow=dash` (flowing dashed wire), `flow=pulse` (traveling light wave), `flow=solid` (clean static wire).
 - **Bidirectional Wires:** Use `<->` (or `bidir=true`) for two-way arrowheads and reverse-direction return packets.
 - **Themes:** `auto` (adapts seamlessly to GitHub Light & Dark via `@media (prefers-color-scheme: dark)`), `midnight`, `linear`, `blueprint`, `terminal`, `paper`, `catppuccin`, `nord`, `gruvbox`, `solarized`, `dracula`, `tokyo-night`.
 - **Accents:** `cyan`, `violet`, `emerald`, `amber`, `rose`, `blue`, `orange`, `slate`.
 - **Built-In Inline Vector Icons:** `browser`, `terminal`, `server`, `database`, `bolt`, `cache`, `queue`, `shield`, `sparkles`, `ai`, `cpu`, `git`, `globe`, `cloud`, `box`, `user`, `mobile`, `code`, `lock`, `plug`, `layers`, `storage`, `chart`, `mail`, `clock`, `key`, `search`, `check`, `api`, `lambda`.
+
+### Sequence diagrams
+
+```yaml
+title: Order request
+mode: sequence
+theme: auto
+
+node client "Client" icon=browser color=cyan
+node api "Orders API" icon=server color=violet
+node db "Orders DB" icon=database color=emerald
+
+client -> api "POST /orders" flow=packet
+api -> api "validate input" flow=solid
+api -> db "INSERT order" flow=packet
+db -> api "order ID" flow=dash
+api -> client "201 Created" flow=dash
+```
+
+Compile the runnable [sequence example](examples/sequence.wp) with `npx wirepulse build examples/sequence.wp --light-dark`, or paste it into Studio. Declare actors with `node`; actors introduced only by edges are placed after explicitly declared actors. Each edge is a distinct message row, so write a response as its own edge in the opposite direction. `<->` keeps both arrowheads on a single row. Theme, animation, icons, labels, and node styling work as usual. Sequence diagrams use horizontal actor order rather than `direction`, `col`/`row`, `x`/`y`, group boxes, or edge `curve` overrides. Reorder node declarations instead of dragging them in Studio. JSON diagrams can use the same mode with `"mode": "sequence"`. Omit `mode` (or use `mode: architecture`) for the existing architecture layout.
 
 </details>
 
