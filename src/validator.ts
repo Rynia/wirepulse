@@ -1,5 +1,96 @@
 import type { ValidationIssue, ValidationResult } from "./types.js";
 
+/** Elements whose character data is plain text, never markup, attributes, or CSS. */
+const INERT_TEXT_ELEMENTS = new Set(["text", "tspan", "title"]);
+
+/** A start, end or self-closing tag; quoted attribute values may contain ">". */
+const TAG_RE = /<(?:"[^"]*"|'[^']*'|[^'">])*>/y;
+/** Captures the closing-slash flag and the local name (namespace prefix dropped). */
+const TAG_NAME_RE = /^<(\/?)\s*(?:[A-Za-z_][\w.-]*:)?([A-Za-z_][\w.-]*)/;
+
+/**
+ * Return the SVG with character data inside <text>, <tspan> and <title> removed.
+ * Tags (and therefore all attributes), comments and processing instructions are
+ * kept intact so the attribute and text-based checks still see them. CDATA is
+ * character data. Text is never removed when any ancestor is a <style> element,
+ * whatever its namespace prefix, because that content is CSS.
+ * If the markup is malformed or uses constructs this scanner does not model
+ * (such as a DOCTYPE), the rest of the input is kept unchanged so no hazard is hidden.
+ */
+function stripInertText(svg: string): string {
+  const stack: string[] = [];
+  let out = "";
+
+  const emitData = (data: string): void => {
+    const inStyle = stack.includes("style");
+    const inert = !inStyle && stack.some((n) => INERT_TEXT_ELEMENTS.has(n));
+    if (!inert) out += data;
+  };
+
+  let i = 0;
+  while (i < svg.length) {
+    const lt = svg.indexOf("<", i);
+    if (lt === -1) {
+      emitData(svg.slice(i));
+      break;
+    }
+    if (lt > i) emitData(svg.slice(i, lt));
+
+    if (svg.startsWith("<!--", lt)) {
+      const end = svg.indexOf("-->", lt + 4);
+      if (end === -1) {
+        out += svg.slice(lt);
+        break;
+      }
+      out += svg.slice(lt, end + 3);
+      i = end + 3;
+      continue;
+    }
+    if (svg.startsWith("<![CDATA[", lt)) {
+      const end = svg.indexOf("]]>", lt + 9);
+      if (end === -1) {
+        out += svg.slice(lt);
+        break;
+      }
+      emitData(svg.slice(lt, end + 3));
+      i = end + 3;
+      continue;
+    }
+    if (svg.startsWith("<?", lt)) {
+      const end = svg.indexOf("?>", lt + 2);
+      if (end === -1) {
+        out += svg.slice(lt);
+        break;
+      }
+      out += svg.slice(lt, end + 2);
+      i = end + 2;
+      continue;
+    }
+
+    // Other declarations (DOCTYPE and similar) are not modelled: keep the rest as-is.
+    TAG_RE.lastIndex = lt;
+    const m = svg.startsWith("<!", lt) ? null : TAG_RE.exec(svg);
+    if (!m) {
+      out += svg.slice(lt);
+      break;
+    }
+    const tag = m[0];
+    out += tag;
+    i = lt + tag.length;
+
+    const nm = TAG_NAME_RE.exec(tag);
+    if (!nm) continue;
+    const name = nm[2].toLowerCase();
+    if (nm[1]) {
+      const idx = stack.lastIndexOf(name);
+      if (idx !== -1) stack.length = idx;
+    } else if (!/\/\s*>$/.test(tag)) {
+      stack.push(name);
+    }
+  }
+  return out;
+}
+
 /**
  * Validate that an SVG is well-formed and 100% safe for GitHub READMEs / Camo proxy:
  * - Zero <script> tags
@@ -37,7 +128,10 @@ export function validateSvg(svg: string): ValidationResult {
     });
   }
 
-  if (/\son[a-z]+\s*=/i.test(trimmed)) {
+  // Plain text inside <text>/<tspan>/<title> is inert, so text-based checks skip it.
+  const markup = stripInertText(trimmed);
+
+  if (/\son[a-z]+\s*=/i.test(markup)) {
     issues.push({
       severity: "error",
       code: "inline-event-handler",
@@ -45,7 +139,7 @@ export function validateSvg(svg: string): ValidationResult {
     });
   }
 
-  if (/javascript\s*:/i.test(trimmed)) {
+  if (/javascript\s*:/i.test(markup)) {
     issues.push({
       severity: "error",
       code: "javascript-uri",
@@ -53,7 +147,7 @@ export function validateSvg(svg: string): ValidationResult {
     });
   }
 
-  if (/@import\s+/i.test(trimmed)) {
+  if (/@import\s+/i.test(markup)) {
     issues.push({
       severity: "error",
       code: "external-css-import",
