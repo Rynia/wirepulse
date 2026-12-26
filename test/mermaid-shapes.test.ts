@@ -73,3 +73,23 @@ flowchart LR
   assert.doesNotMatch(res.source, /node I /);
   assert.ok(res.warnings.some((w) => w.source === "I----J"));
 });
+
+test("slices inline labels from unmasked line, handles apostrophes, and rejects long arrows", () => {
+  const res = convertMermaidWithWarnings(`
+flowchart LR
+  A -- "read only" --> B
+  C -- calls (sync) --> D
+  E[Bob's DB] --> F(User's app)
+  G---->H
+  K===>L
+`);
+  assert.match(res.source, /A -> B "read only" flow=packet/);
+  assert.match(res.source, /C -> D "calls \(sync\)" flow=packet/);
+  assert.match(res.source, /node E "Bob's DB"/);
+  assert.match(res.source, /node F "User's app"/);
+  assert.match(res.source, /E -> F flow=packet/);
+  assert.doesNotMatch(res.source, /node G-/);
+  assert.doesNotMatch(res.source, /node K=/);
+  assert.ok(res.warnings.some((w) => w.source === "G---->H"));
+  assert.ok(res.warnings.some((w) => w.source === "K===>L"));
+});

@@ -171,7 +171,7 @@ function maskNodeLabels(line: string): string {
       if (ch === quote && chars[i - 1] !== "\\") quote = null;
       continue;
     }
-    if ((ch === '"' || ch === "'") && (depthSquare > 0 || depthParen > 0 || depthBrace > 0)) {
+    if ((ch === '"' || ch === "'") && i > 0 && (chars[i - 1] === "[" || chars[i - 1] === "(" || chars[i - 1] === "{")) {
       quote = ch;
       chars[i] = "_";
       continue;
@@ -333,12 +333,17 @@ export function convertMermaidWithWarnings(
 
     const masked = maskNodeLabels(line);
 
+    if (/-{4,}|={3,}/.test(masked)) {
+      warn("Unrecognized statement ignored");
+      continue;
+    }
+
     const pipeEdgeRe =
-      /^(.+?)\s*(<-->|<==>|<-.->|--->|-->|==>|-.->|(?<!-)---(?!-))\s*\|([^|]+)\|\s*(.+)$/;
+      /^(.+?)\s*(<-->|<==>|<-.->|(?<!-)--->(?!>)|(?<!-)-->(?!>)|(?<!=)==>(?!>)|-.->|(?<!-)---(?!-))\s*\|([^|]+)\|\s*(.+)$/;
     const inlineLabelRe =
-      /^(.+?)\s*(?:--(?!>)\s*([^\s-](?:.*?[^\s-])?)\s*-->|-\.\s*([^\s.](?:.*?[^\s.])?)\s*\.->|==(?!>)\s*([^\s=](?:.*?[^\s=])?)\s*==>)\s*(.+)$/;
+      /^(.+?)\s*(?:--(?!>)\s*([^\s-](?:.*?[^\s-])?)\s*-->(?!>)|-\.\s*([^\s.](?:.*?[^\s.])?)\s*\.->|==(?!>)\s*([^\s=](?:.*?[^\s=])?)\s*==>(?!>))\s*(.+)$/;
     const plainEdgeRe =
-      /^(.+?)\s*(<-->|<==>|<-.->|--->|-->|==>|-.->|(?<!-)---(?!-))\s*(.+)$/;
+      /^(.+?)\s*(<-->|<==>|<-.->|(?<!-)--->(?!>)|(?<!-)-->(?!>)|(?<!=)==>(?!>)|-.->|(?<!-)---(?!-))\s*(.+)$/;
 
     let fromRaw = "";
     let toRaw = "";
@@ -359,9 +364,13 @@ export function convertMermaidWithWarnings(
       matchedEdge = true;
     } else if (mInline) {
       fromRaw = line.slice(0, mInline[1].length);
-      edgeLabel = (mInline[2] || mInline[3] || mInline[4] || "").trim().replace(/^["']|["']$/g, "");
-      arrow = mInline[3] ? "-.->" : mInline[4] ? "==>" : "-->";
       toRaw = line.slice(line.length - mInline[5].length);
+      const middle = line.slice(mInline[1].length, line.length - mInline[5].length).trim();
+      const rawInline = mInline[3]
+        ? middle.slice(2, -3)
+        : middle.slice(2, -3);
+      edgeLabel = rawInline.trim().replace(/^["']|["']$/g, "");
+      arrow = mInline[3] ? "-.->" : mInline[4] ? "==>" : "-->";
       matchedEdge = true;
     } else if (mPlain) {
       fromRaw = line.slice(0, mPlain[1].length);
