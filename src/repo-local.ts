@@ -62,10 +62,10 @@ function findWorkspaceManifests(root: string, realRoot: string, globs: string[])
     if (glob.startsWith("!")) continue;
     const segments = glob.replace(/^(\.\/)+/, "").replace(/\/+$/, "").split("/");
     if (segments.includes("..")) continue;
-    const wild = segments.findIndex((s) => s.includes("*"));
+    const wild = segments.findIndex((s) => /[*?[\]{}]/.test(s));
     const prefix = wild < 0 ? segments : segments.slice(0, wild);
     const rest = segments.slice(prefix.length);
-    const deep = rest.includes("**");
+    const deep = rest.some((s) => s.includes("**"));
     const maxDepth = deep ? MAX_DEPTH : rest.length;
 
     const walk = (rel: string, depth: number) => {
