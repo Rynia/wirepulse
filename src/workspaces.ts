@@ -65,26 +65,373 @@ export function parsePnpmWorkspaceYaml(text: string): string[] {
   return out;
 }
 
-function toSegments(value: string): string[] {
-  return value
-    .trim()
-    .replace(/^(\.\/)+/, "")
-    .replace(/\/+$/, "")
-    .split("/");
+function normalizeGlobPath(value: string): string {
+  return value.trim().replace(/^(\.\/)+/, "").replace(/\/+$/, "");
 }
 
-/** Segment-based glob match: `*` stays within one segment, `**` spans zero or more. */
-export function matchWorkspaceGlob(pattern: string, dir: string): boolean {
-  const pat = toSegments(pattern);
-  const segs = toSegments(dir);
-  const match = (p: number, s: number): boolean => {
-    if (p === pat.length) return s === segs.length;
-    if (pat[p] === "**") return match(p + 1, s) || (s < segs.length && match(p, s + 1));
-    if (s === segs.length) return false;
-    const re = pat[p].split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*");
-    return new RegExp(`^${re}$`).test(segs[s]) && match(p + 1, s + 1);
+type CharRange = readonly [number, number];
+type CharPred = (code: number, atSegStart: boolean) => boolean;
+
+type GlobToken =
+  | { t: "lit"; c: string }
+  | { t: "star" }
+  | { t: "qmark" }
+  | { t: "globstar" }
+  | { t: "class"; negate: boolean; ranges: CharRange[] }
+  | { t: "group"; alts: GlobToken[][] };
+
+interface NfaState {
+  eps: number[];
+  pred?: CharPred;
+  next?: number;
+}
+
+/**
+ * Find the matching `}` for the `{` at `start` and the top-level comma positions
+ * inside it. Returns `undefined` when unbalanced or when there is no top-level comma.
+ */
+function findBraceGroup(src: string, start: number, end: number): number[] | undefined {
+  let depth = 0;
+  const commas: number[] = [];
+  for (let i = start; i < end; i++) {
+    const ch = src[i];
+    if (ch === "[") {
+      // Skip character classes so `{`, `}` and `,` inside `[...]` are not treated as brace syntax.
+      let j = i + 1;
+      if (j < end && src[j] === "!") j++;
+      if (j < end && src[j] === "]") j++;
+      while (j < end && src[j] !== "]") j++;
+      if (j < end) i = j;
+    } else if (ch === "{") {
+      depth++;
+    } else if (ch === "}") {
+      depth--;
+      if (depth === 0) {
+        if (commas.length === 0) return undefined;
+        return [...commas, i];
+      }
+    } else if (ch === "," && depth === 1) {
+      commas.push(i);
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Parse a `[...]` character class starting at `start`. Returns `undefined` if unbalanced.
+ */
+function parseCharClass(src: string, start: number, end: number): { token: GlobToken; next: number } | undefined {
+  let i = start + 1;
+  let negate = false;
+  if (i < end && src[i] === "!") {
+    negate = true;
+    i++;
+  }
+  const ranges: CharRange[] = [];
+  const first = i;
+  while (i < end) {
+    const ch = src[i];
+    if (ch === "]" && i > first) {
+      return { token: { t: "class", negate, ranges }, next: i + 1 };
+    }
+    const lo = src.charCodeAt(i);
+    if (i + 2 < end && src[i + 1] === "-" && src[i + 2] !== "]") {
+      const hi = src.charCodeAt(i + 2);
+      ranges.push(lo <= hi ? [lo, hi] : [hi, lo]);
+      i += 3;
+    } else {
+      ranges.push([lo, lo]);
+      i++;
+    }
+  }
+  return undefined;
+}
+
+function parseGlobRange(src: string, start: number, end: number): GlobToken[] {
+  const tokens: GlobToken[] = [];
+  let i = start;
+  while (i < end) {
+    const ch = src[i];
+    if (ch === "{") {
+      const bounds = findBraceGroup(src, i, end);
+      if (bounds) {
+        const alts: GlobToken[][] = [];
+        let segStart = i + 1;
+        for (const b of bounds) {
+          alts.push(parseGlobRange(src, segStart, b));
+          segStart = b + 1;
+        }
+        tokens.push({ t: "group", alts });
+        i = bounds[bounds.length - 1] + 1;
+        continue;
+      }
+      tokens.push({ t: "lit", c: ch });
+      i++;
+    } else if (ch === "[") {
+      const parsed = parseCharClass(src, i, end);
+      if (parsed) {
+        tokens.push(parsed.token);
+        i = parsed.next;
+        continue;
+      }
+      tokens.push({ t: "lit", c: ch });
+      i++;
+    } else if (ch === "?") {
+      tokens.push({ t: "qmark" });
+      i++;
+    } else if (ch === "*") {
+      const atLeftBoundary = i === start || src[i - 1] === "/";
+      const isDouble = i + 1 < end && src[i + 1] === "*";
+      const atRightBoundary = i + 2 === end || src[i + 2] === "/";
+      if (isDouble && atLeftBoundary && atRightBoundary) {
+        // Collapse consecutive `/**/**` into a single globstar.
+        const n = tokens.length;
+        const prev = tokens[n - 1];
+        if (n >= 2 && prev.t === "lit" && prev.c === "/" && tokens[n - 2].t === "globstar") {
+          tokens.pop();
+        } else {
+          tokens.push({ t: "globstar" });
+        }
+        i += 2;
+      } else {
+        // Collapse consecutive `*` within a segment to avoid redundant states.
+        if (tokens.length === 0 || tokens[tokens.length - 1].t !== "star") {
+          tokens.push({ t: "star" });
+        }
+        i++;
+      }
+    } else {
+      tokens.push({ t: "lit", c: ch });
+      i++;
+    }
+  }
+  return tokens;
+}
+
+const SLASH = "/".charCodeAt(0);
+const DOT = ".".charCodeAt(0);
+
+function isNonSlashNonDotStart(code: number, atSegStart: boolean): boolean {
+  return code !== SLASH && !(atSegStart && code === DOT);
+}
+
+function isNonSlash(code: number): boolean {
+  return code !== SLASH;
+}
+
+function isChar(ch: string): CharPred {
+  const target = ch.charCodeAt(0);
+  return (code) => code === target;
+}
+
+function buildGlobNfa(pattern: string): { states: NfaState[]; start: number; accept: number } {
+  const states: NfaState[] = [];
+  const add = (pred?: CharPred, next?: number): number => {
+    states.push({ eps: [], pred, next });
+    return states.length - 1;
   };
-  return match(0, 0);
+  const link = (from: number, to: number): void => {
+    states[from].eps.push(to);
+  };
+
+  /** Emit a single non-dot path segment: `[^./][^/]*`. */
+  const emitNonDotSegment = (from: number): number => {
+    const mid = add();
+    const first = add(isNonSlashNonDotStart, mid);
+    link(from, first);
+    const loop = add(isNonSlash, mid);
+    link(mid, loop);
+    return mid;
+  };
+
+  /** Emit `(nonDotSeg "/")+` starting from `from`. */
+  const emitOneOrMoreSegSlashes = (from: number): number => {
+    const afterSlash = add();
+    const segStart = add();
+    link(from, segStart);
+    const segEnd = emitNonDotSegment(segStart);
+    const slash = add((code) => code === SLASH, afterSlash);
+    link(segEnd, slash);
+    link(afterSlash, segStart);
+    return afterSlash;
+  };
+
+  /** Emit `("/" nonDotSeg)+` starting from `from`. */
+  const emitOneOrMoreSlashSegs = (from: number): number => {
+    const afterSeg = add();
+    const loopStart = add();
+    link(from, loopStart);
+    const afterSlash = add();
+    const slash = add((code) => code === SLASH, afterSlash);
+    link(loopStart, slash);
+    const segEnd = emitNonDotSegment(afterSlash);
+    link(segEnd, afterSeg);
+    link(afterSeg, loopStart);
+    return afterSeg;
+  };
+
+  const compileSeq = (tokens: GlobToken[], from: number): number => {
+    let cur = from;
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      const nextTok = tokens[i + 1];
+      const next2 = tokens[i + 2];
+
+      // Pattern `/**/`: matches "/" (zero segments) or "/seg1/.../segN/".
+      if (tok.t === "lit" && tok.c === "/" && nextTok?.t === "globstar" && next2?.t === "lit" && next2.c === "/") {
+        const out = add();
+        const zero = add((code) => code === SLASH, out);
+        link(cur, zero);
+        const many = emitOneOrMoreSlashSegs(cur);
+        const closeSlash = add((code) => code === SLASH, out);
+        link(many, closeSlash);
+        cur = out;
+        i += 2;
+        continue;
+      }
+
+      // Pattern `/**` (not followed by "/"): matches empty (e.g. `packages/**` matches `packages`) or "/seg1/.../segN".
+      if (tok.t === "lit" && tok.c === "/" && nextTok?.t === "globstar") {
+        const out = add();
+        link(cur, out);
+        const many = emitOneOrMoreSlashSegs(cur);
+        link(many, out);
+        cur = out;
+        i += 1;
+        continue;
+      }
+
+      // Pattern `**/` (leading or after brace start): matches empty or "seg1/.../segN/".
+      if (tok.t === "globstar" && nextTok?.t === "lit" && nextTok.c === "/") {
+        const out = add();
+        link(cur, out);
+        const many = emitOneOrMoreSegSlashes(cur);
+        link(many, out);
+        cur = out;
+        i += 1;
+        continue;
+      }
+
+      // Standalone `**`: matches empty or "seg1(/seg2)*".
+      if (tok.t === "globstar") {
+        const out = add();
+        link(cur, out);
+        const firstEnd = emitNonDotSegment(cur);
+        link(firstEnd, out);
+        const restStart = add();
+        link(firstEnd, restStart);
+        const restEnd = emitOneOrMoreSlashSegs(restStart);
+        link(restEnd, out);
+        cur = out;
+        continue;
+      }
+
+      if (tok.t === "lit") {
+        const out = add();
+        const s = add(isChar(tok.c), out);
+        link(cur, s);
+        cur = out;
+      } else if (tok.t === "qmark") {
+        const out = add();
+        const s = add(isNonSlashNonDotStart, out);
+        link(cur, s);
+        cur = out;
+      } else if (tok.t === "star") {
+        const loop = add();
+        link(cur, loop);
+        const step = add(isNonSlashNonDotStart, loop);
+        link(loop, step);
+        cur = loop;
+      } else if (tok.t === "class") {
+        const out = add();
+        const { negate, ranges } = tok;
+        const pred: CharPred = (code, atSegStart) => {
+          if (code === SLASH) return false;
+          if (negate && atSegStart && code === DOT) return false;
+          let matched = false;
+          for (const [lo, hi] of ranges) {
+            if (code >= lo && code <= hi) {
+              matched = true;
+              break;
+            }
+          }
+          return negate ? !matched : matched;
+        };
+        const s = add(pred, out);
+        link(cur, s);
+        cur = out;
+      } else if (tok.t === "group") {
+        const out = add();
+        for (const alt of tok.alts) {
+          const branchStart = add();
+          link(cur, branchStart);
+          const branchEnd = compileSeq(alt, branchStart);
+          link(branchEnd, out);
+        }
+        cur = out;
+      }
+    }
+    return cur;
+  };
+
+  const start = add();
+  const accept = compileSeq(parseGlobRange(pattern, 0, pattern.length), start);
+  return { states, start, accept };
+}
+
+/**
+ * Linear-time Thompson NFA glob matcher supporting `*`, `**`, `?`, `[...]` / `[!...]`,
+ * and nested `{a,b}` brace alternatives without exponential backtracking.
+ */
+export function matchWorkspaceGlob(pattern: string, dir: string): boolean {
+  const pat = normalizeGlobPath(pattern);
+  const input = normalizeGlobPath(dir);
+  const { states, start, accept } = buildGlobNfa(pat);
+  const n = states.length;
+
+  let cur: number[] = [];
+  let next: number[] = [];
+  const seen = new Int32Array(n);
+  const stack: number[] = [];
+  let gen = 0;
+
+  const addClosure = (target: number[], root: number): void => {
+    stack.push(root);
+    while (stack.length > 0) {
+      const s = stack.pop()!;
+      if (seen[s] === gen) continue;
+      seen[s] = gen;
+      target.push(s);
+      for (const e of states[s].eps) {
+        if (seen[e] !== gen) stack.push(e);
+      }
+    }
+  };
+
+  gen++;
+  addClosure(cur, start);
+
+  for (let i = 0; i < input.length; i++) {
+    if (cur.length === 0) return false;
+    const code = input.charCodeAt(i);
+    const atSegStart = i === 0 || input.charCodeAt(i - 1) === SLASH;
+    gen++;
+    next.length = 0;
+    for (let j = 0; j < cur.length; j++) {
+      const st = states[cur[j]];
+      if (st.pred && st.next !== undefined && st.pred(code, atSegStart)) {
+        addClosure(next, st.next);
+      }
+    }
+    const tmp = cur;
+    cur = next;
+    next = tmp;
+  }
+
+  for (let j = 0; j < cur.length; j++) {
+    if (cur[j] === accept) return true;
+  }
+  return false;
 }
 
 function declaredGlobs(
