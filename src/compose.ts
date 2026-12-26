@@ -7,6 +7,8 @@ export interface ComposeService {
   dependsOn: string[];
   /** Edge labels for dependencies whose `condition` is more than "started", by service name. */
   dependencyLabels?: Map<string, string>;
+  /** Dependencies marked `required: false`, by service name. */
+  optionalDependencies?: Set<string>;
   volumes: string[];
   networks: string[];
 }
@@ -219,13 +221,16 @@ export function parseDockerCompose(
     dependencyRefs.push({ name, line: lineNo, source: lines[lineNo - 1].trim() });
   };
 
-  // Keep a condition as an edge label; report options that change behavior but have no place in the diagram.
+  // Keep a condition and `required: false` for the edge label; report other options that change behavior
+  // but have no place in the diagram.
   const readDependencyOption = (entry: string): void => {
     const option = /^([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(entry);
     const value = option ? stripQuotes(option[2]) : "";
     const label = option?.[1] === "condition" ? CONDITION_LABELS.get(value) : undefined;
     if (label && current && dependency !== null) {
       (current.dependencyLabels ??= new Map()).set(dependency, label);
+    } else if (option?.[1] === "required" && value === "false" && current && dependency !== null) {
+      (current.optionalDependencies ??= new Set()).add(dependency);
     } else if (!option || DEFAULT_DEPENDENCY_OPTIONS.get(option[1]) !== value) {
       warn(`\`depends_on\` option \`${option ? option[1] : entry}\` is not represented in the diagram`);
     }
@@ -594,10 +599,14 @@ export function convertComposeWithWarnings(
       const depId = idMap.get(dep);
       if (!depId) continue;
       const depEntry = classified.find((c) => c.id === depId);
-      const flow = depEntry?.meta.icon === "bolt" ? "dash" : depEntry?.meta.icon === "queue" ? "pulse" : "packet";
-      const label =
-        svc.dependencyLabels?.get(dep) ??
-        (depEntry?.meta.icon === "bolt" ? "cache" : depEntry?.meta.icon === "queue" ? "events" : "depends_on");
+      const optional = svc.optionalDependencies?.has(dep) ?? false;
+      const condition = svc.dependencyLabels?.get(dep);
+      const flow =
+        optional || depEntry?.meta.icon === "bolt" ? "dash" : depEntry?.meta.icon === "queue" ? "pulse" : "packet";
+      const label = optional
+        ? (condition ? `${condition} (optional)` : "optional")
+        : condition ??
+          (depEntry?.meta.icon === "bolt" ? "cache" : depEntry?.meta.icon === "queue" ? "events" : "depends_on");
       edges.push(`${id} -> ${depId} "${label}" flow=${flow} color=${depEntry?.meta.color || meta.color}`);
     }
   }
