@@ -1,5 +1,39 @@
 import type { ValidationIssue, ValidationResult } from "./types.js";
 
+/** Elements whose character data is plain text, never markup, attributes, or CSS. */
+const INERT_TEXT_ELEMENTS = new Set(["text", "tspan", "title"]);
+
+/**
+ * Return the SVG with character data inside <text>, <tspan> and <title> removed.
+ * Tags (and therefore all attributes) are kept intact so attribute-based checks
+ * still see them. Tags are matched attribute-aware so a quoted ">" cannot hide
+ * markup that follows it.
+ */
+function stripInertText(svg: string): string {
+  const parts = svg.split(/(<(?:"[^"]*"|'[^']*'|[^'">])*>)/);
+  const stack: string[] = [];
+  let out = "";
+  for (const part of parts) {
+    if (part.startsWith("<") && part.endsWith(">")) {
+      out += part;
+      if (part.startsWith("<!") || part.startsWith("<?")) continue;
+      const m = /^<\s*(\/?)\s*([A-Za-z][\w:.-]*)/.exec(part);
+      if (!m) continue;
+      const name = m[2].toLowerCase();
+      if (m[1]) {
+        const idx = stack.lastIndexOf(name);
+        if (idx !== -1) stack.length = idx;
+      } else if (!/\/\s*>$/.test(part)) {
+        stack.push(name);
+      }
+    } else if (stack[stack.length - 1] === "style" || !stack.some((n) => INERT_TEXT_ELEMENTS.has(n))) {
+      // <style> content is CSS, never inert text, even when nested in <text>/<title>.
+      out += part;
+    }
+  }
+  return out;
+}
+
 /**
  * Validate that an SVG is well-formed and 100% safe for GitHub READMEs / Camo proxy:
  * - Zero <script> tags
@@ -37,7 +71,10 @@ export function validateSvg(svg: string): ValidationResult {
     });
   }
 
-  if (/\son[a-z]+\s*=/i.test(trimmed)) {
+  // Plain text inside <text>/<tspan>/<title> is inert, so text-based checks skip it.
+  const markup = stripInertText(trimmed);
+
+  if (/\son[a-z]+\s*=/i.test(markup)) {
     issues.push({
       severity: "error",
       code: "inline-event-handler",
@@ -45,7 +82,7 @@ export function validateSvg(svg: string): ValidationResult {
     });
   }
 
-  if (/javascript\s*:/i.test(trimmed)) {
+  if (/javascript\s*:/i.test(markup)) {
     issues.push({
       severity: "error",
       code: "javascript-uri",
@@ -53,7 +90,7 @@ export function validateSvg(svg: string): ValidationResult {
     });
   }
 
-  if (/@import\s+/i.test(trimmed)) {
+  if (/@import\s+/i.test(markup)) {
     issues.push({
       severity: "error",
       code: "external-css-import",
