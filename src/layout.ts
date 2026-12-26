@@ -724,6 +724,7 @@ function routeDiagramEdges(
   }
 
   const layoutEdges: LayoutEdge[] = [];
+  const detourLanes = new Map<string, number>();
   let specialBounds: Bounds | undefined;
   for (const edge of edges) {
     const src = nodes.get(edge.from);
@@ -737,15 +738,30 @@ function routeDiagramEdges(
     const reciprocal = reciprocalEdges.has(edge);
     const curve = edge.curve ?? "smooth";
     const isLoop = edge.from === edge.to;
-    const route = isLoop
+    const labelHalfW = edgeLabelHalfWidth(edge);
+    const baseRoute = isLoop
       ? routeSelfLoop(src, isTB, loopDepths.get(edge)!, curve)
       : routeEdge(
           src, dst, outIdx, outCounts.get(edge.from) ?? 1,
-          inIdx, inCounts.get(edge.to) ?? 1, curve, reciprocal, edgeLabelHalfWidth(edge)
+          inIdx, inCounts.get(edge.to) ?? 1, curve, reciprocal, labelHalfW
         );
+    const pairKey = `${edge.from}\0${edge.to}`;
+    const laneIdx = detourLanes.get(pairKey) ?? 0;
+    const detoured = isLoop ? null : detourAroundNodes(baseRoute, src, dst, nodes, curve, labelHalfW, laneIdx);
+    if (detoured) detourLanes.set(pairKey, laneIdx + 1);
+    const route = detoured ?? baseRoute;
     const { bounds, ...routed } = route;
-    if (isLoop || reciprocal) {
+    if (isLoop || reciprocal || detoured) {
       specialBounds = specialBounds ? unionBounds(specialBounds, bounds) : bounds;
+      if (detoured && edge.label) {
+        const labelBounds: Bounds = {
+          minX: routed.labelX - labelHalfW,
+          maxX: routed.labelX + labelHalfW,
+          minY: routed.labelY - LABEL_HEIGHT / 2,
+          maxY: routed.labelY + LABEL_HEIGHT / 2,
+        };
+        specialBounds = unionBounds(specialBounds, labelBounds);
+      }
     }
     const color: AccentColor = edge.color ?? src.node.color ?? "cyan";
     layoutEdges.push({ edge, ...routed, color });
@@ -818,6 +834,106 @@ function reciprocalPort(index: number, total: number, span: number, sign: number
   const outer = Math.min(span * 0.38, 30);
   const fraction = total <= 1 ? 0 : index / (total - 1);
   return sign * (inner + fraction * (outer - inner));
+}
+
+function sampleRoutePoints(route: Route): Point[] {
+  if (route.pathD.includes(" C ")) {
+    const nums = route.pathD.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+    if (nums.length >= 8) {
+      const [x0, y0, x1, y1, x2, y2, x3, y3] = nums;
+      const pts: Point[] = [];
+      for (let i = 1; i < 20; i++) {
+        const t = i / 20;
+        const u = 1 - t;
+        const x = u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3;
+        const y = u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3;
+        pts.push([x, y]);
+      }
+      return pts;
+    }
+  }
+  const nums = route.pathD.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+  const vertices: Point[] = [];
+  for (let i = 0; i + 1 < nums.length; i += 2) vertices.push([nums[i], nums[i + 1]]);
+  const pts: Point[] = [];
+  for (let seg = 0; seg + 1 < vertices.length; seg++) {
+    const [ax, ay] = vertices[seg];
+    const [bx, by] = vertices[seg + 1];
+    for (let i = 1; i <= 10; i++) {
+      const t = i / 10;
+      pts.push([ax + (bx - ax) * t, ay + (by - ay) * t]);
+    }
+  }
+  return pts;
+}
+
+function detourAroundNodes(
+  route: Route,
+  src: LayoutNode,
+  dst: LayoutNode,
+  nodes: Map<string, LayoutNode>,
+  curve: "smooth" | "ortho" | "straight",
+  labelHalfWidth: number,
+  laneIdx = 0
+): Route | null {
+  const samples = sampleRoutePoints(route);
+  const pad = 4;
+  const blocking: LayoutNode[] = [];
+  for (const node of nodes.values()) {
+    if (node.node.id === src.node.id || node.node.id === dst.node.id) continue;
+    const hitsPath = samples.some(
+      ([x, y]) => x >= node.x - pad && x <= node.x + node.width + pad && y >= node.y - pad && y <= node.y + node.height + pad
+    );
+    const hitsLabel =
+      route.labelX + labelHalfWidth + pad > node.x &&
+      route.labelX - labelHalfWidth - pad < node.x + node.width &&
+      route.labelY + LABEL_HEIGHT / 2 + pad > node.y &&
+      route.labelY - LABEL_HEIGHT / 2 - pad < node.y + node.height;
+    if (hitsPath || hitsLabel) blocking.push(node);
+  }
+  if (blocking.length === 0) return null;
+
+  const srcCx = src.x + src.width / 2;
+  const srcCy = src.y + src.height / 2;
+  const dstCx = dst.x + dst.width / 2;
+  const dstCy = dst.y + dst.height / 2;
+  const horizontal = Math.abs(dstCx - srcCx) >= Math.abs(dstCy - srcCy) * 0.75;
+  const start: Point = [route.startX, route.startY];
+  const end: Point = [route.endX, route.endY];
+
+  if (horizontal) {
+    const maxBottom = Math.max(...blocking.map((n) => n.y + n.height));
+    const laneStep = LABEL_HEIGHT + LABEL_GAP + 8;
+    const targetY = Math.round(maxBottom + 24 + LABEL_HEIGHT / 2 + laneIdx * laneStep);
+    const midX = Math.round((route.startX + route.endX) / 2);
+    if (curve === "smooth") {
+      const ctrlY = Math.round((targetY - 0.125 * (route.startY + route.endY)) / 0.75);
+      const span = route.endX - route.startX;
+      const c1: Point = [Math.round(route.startX + span * 0.2), ctrlY];
+      const c2: Point = [Math.round(route.endX - span * 0.2), ctrlY];
+      return routeFromPoints([start, c1, c2, end], true, midX, targetY);
+    }
+    const offset = route.endX >= route.startX ? 18 : -18;
+    const b1: Point = [route.startX + offset, targetY];
+    const b2: Point = [route.endX - offset, targetY];
+    return routeFromPoints([start, b1, b2, end], false, midX, targetY);
+  }
+
+  const maxRight = Math.max(...blocking.map((n) => n.x + n.width));
+  const targetX = Math.round(maxRight + 16 + labelHalfWidth + laneIdx * 28);
+  const midY = Math.round((route.startY + route.endY) / 2);
+  const labelY = midY + laneIdx * (LABEL_HEIGHT + LABEL_GAP);
+  if (curve === "smooth") {
+    const ctrlX = Math.round((targetX - 0.125 * (route.startX + route.endX)) / 0.75);
+    const span = route.endY - route.startY;
+    const c1: Point = [ctrlX, Math.round(route.startY + span * 0.2)];
+    const c2: Point = [ctrlX, Math.round(route.endY - span * 0.2)];
+    return routeFromPoints([start, c1, c2, end], true, targetX, labelY);
+  }
+  const offset = route.endY >= route.startY ? 18 : -18;
+  const b1: Point = [targetX, route.startY + offset];
+  const b2: Point = [targetX, route.endY - offset];
+  return routeFromPoints([start, b1, b2, end], false, targetX, labelY);
 }
 
 function routeEdge(
