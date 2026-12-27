@@ -140,14 +140,6 @@ function escapeQuote(s: string): string {
   return s.replace(/"/g, '\\"');
 }
 
-const ARROW_RE = /<-->|<==>|<-.->|--->|-->|==>|-.->|---/;
-
-/** True when an arrow remains outside node labels, i.e. a chained `A --> B --> C`. */
-function hasExtraArrow(token: string): boolean {
-  const bare = token.replace(/"[^"]*"|\[[^\]]*\]|\([^)]*\)|\{[^}]*\}/g, "");
-  return ARROW_RE.test(bare);
-}
-
 /** True when `parseNodeToken` would fall back to mangling the token into an id. */
 function isUnparsedToken(token: string): boolean {
   return !parseNodeToken(token).label && !/^[a-zA-Z0-9_-]+$/.test(token.trim());
@@ -171,7 +163,8 @@ function maskNodeLabels(line: string): string {
       if (ch === quote && chars[i - 1] !== "\\") quote = null;
       continue;
     }
-    if ((ch === '"' || ch === "'") && i > 0 && (chars[i - 1] === "[" || chars[i - 1] === "(" || chars[i - 1] === "{")) {
+    // Look at `line`, because the bracket is already masked in `chars`.
+    if (ch === '"' && i > 0 && "[({".includes(line[i - 1])) {
       quote = ch;
       chars[i] = "_";
       continue;
@@ -202,6 +195,50 @@ function maskNodeLabels(line: string): string {
     }
   }
   return chars.join("");
+}
+
+interface MermaidLink {
+  arrow: string;
+  label?: string;
+}
+
+// Link formats:
+// 1) A -->|label| B   or A -.->|label| B  or A ==>|label| B  or A <-->|label| B
+// 2) A -- label --> B or A -. label .-> B or A == label ==> B
+// 3) A --> B          or A -.-> B         or A ==> B         or A <--> B
+const LINK_RE =
+  /\s*(?:(<-->|<==>|<-\.->|(?<!-)--->(?!>)|(?<!-)-->(?!>)|(?<!=)==>(?!>)|-\.->|(?<!-)---(?!-))(?:\s*\|([^|]+)\|)?|--(?!>)\s*([^\s-](?:.*?[^\s-])?)\s*-->(?!>)|-\.\s*([^\s.](?:.*?[^\s.])?)\s*\.->|==(?!>)\s*([^\s=](?:.*?[^\s=])?)\s*==>(?!>))\s*/dg;
+
+/**
+ * Split an edge statement such as `A & B -->|x| C -.-> D` into its node groups
+ * and the links between them. `masked` is the line from `maskNodeLabels`.
+ */
+function parseEdgeChain(line: string, masked: string): { groups: string[][]; links: MermaidLink[] } {
+  const groups: string[][] = [];
+  const links: MermaidLink[] = [];
+
+  const pushGroup = (start: number, end: number): void => {
+    const group: string[] = [];
+    let from = start;
+    for (const part of masked.slice(start, end).split("&")) {
+      group.push(line.slice(from, from + part.length).trim());
+      from += part.length + 1;
+    }
+    groups.push(group.filter(Boolean));
+  };
+
+  let nodeStart = 0;
+  for (const m of masked.matchAll(LINK_RE)) {
+    pushGroup(nodeStart, m.index);
+    nodeStart = m.index + m[0].length;
+    const span = m.indices?.slice(2).find(Boolean);
+    links.push({
+      arrow: m[1] ?? (m[4] ? "-.->" : m[5] ? "==>" : "-->"),
+      label: span && line.slice(span[0], span[1]).trim().replace(/^["']|["']$/g, ""),
+    });
+  }
+  pushGroup(nodeStart, line.length);
+  return { groups, links };
 }
 
 /**
@@ -325,12 +362,6 @@ export function convertMermaidWithWarnings(
 
     const activeGroup = groupStack[groupStack.length - 1];
 
-    // Edge formats:
-    // 1) A -->|label| B   or A -.->|label| B  or A ==>|label| B  or A <-->|label| B
-    // 2) A -- label --> B or A -. label .-> B or A == label ==> B
-    // 3) A --> B          or A -.-> B         or A ==> B         or A <--> B
-    let matchedEdge = false;
-
     const masked = maskNodeLabels(line);
 
     if (/-{4,}|={3,}/.test(masked)) {
@@ -338,78 +369,32 @@ export function convertMermaidWithWarnings(
       continue;
     }
 
-    const pipeEdgeRe =
-      /^(.+?)\s*(<-->|<==>|<-.->|(?<!-)--->(?!>)|(?<!-)-->(?!>)|(?<!=)==>(?!>)|-.->|(?<!-)---(?!-))\s*\|([^|]+)\|\s*(.+)$/;
-    const inlineLabelRe =
-      /^(.+?)\s*(?:--(?!>)\s*([^\s-](?:.*?[^\s-])?)\s*-->(?!>)|-\.\s*([^\s.](?:.*?[^\s.])?)\s*\.->|==(?!>)\s*([^\s=](?:.*?[^\s=])?)\s*==>(?!>))\s*(.+)$/;
-    const plainEdgeRe =
-      /^(.+?)\s*(<-->|<==>|<-.->|(?<!-)--->(?!>)|(?<!-)-->(?!>)|(?<!=)==>(?!>)|-.->|(?<!-)---(?!-))\s*(.+)$/;
-
-    let fromRaw = "";
-    let toRaw = "";
-    let edgeLabel: string | undefined;
-    let arrow = "-->";
-
-    const mPipe = pipeEdgeRe.exec(masked);
-    const mInline = !mPipe ? inlineLabelRe.exec(masked) : null;
-    const mPlain = !mPipe && !mInline ? plainEdgeRe.exec(masked) : null;
-
-    if (mPipe) {
-      fromRaw = line.slice(0, mPipe[1].length);
-      arrow = mPipe[2];
-      toRaw = line.slice(line.length - mPipe[4].length);
-      const middle = line.slice(mPipe[1].length, line.length - mPipe[4].length);
-      const labelMatch = /\|([^|]+)\|/.exec(middle);
-      edgeLabel = (labelMatch ? labelMatch[1] : mPipe[3]).trim().replace(/^["']|["']$/g, "");
-      matchedEdge = true;
-    } else if (mInline) {
-      fromRaw = line.slice(0, mInline[1].length);
-      toRaw = line.slice(line.length - mInline[5].length);
-      const middle = line.slice(mInline[1].length, line.length - mInline[5].length).trim();
-      const rawInline = mInline[3]
-        ? middle.slice(2, -3)
-        : middle.slice(2, -3);
-      edgeLabel = rawInline.trim().replace(/^["']|["']$/g, "");
-      arrow = mInline[3] ? "-.->" : mInline[4] ? "==>" : "-->";
-      matchedEdge = true;
-    } else if (mPlain) {
-      fromRaw = line.slice(0, mPlain[1].length);
-      arrow = mPlain[2];
-      toRaw = line.slice(line.length - mPlain[3].length);
-      matchedEdge = true;
-    }
-
-    if (matchedEdge) {
-      // Support chained `A & B --> C` splits
-      const fromParts = fromRaw.split(/\s*&\s*/).filter(Boolean);
-      const toParts = toRaw.split(/\s*&\s*/).filter(Boolean);
-
-      if (hasExtraArrow(fromRaw) || hasExtraArrow(toRaw)) {
-        warn("Chained edges are not supported; write one edge per line");
-      } else {
-        for (const token of [...fromParts, ...toParts]) {
-          if (isUnparsedToken(token)) warn(`Unrecognized node syntax: ${token.trim()}`);
-        }
+    const { groups: nodeGroups, links } = parseEdgeChain(line, masked);
+    if (links.length > 0 && nodeGroups.every((group) => group.length > 0)) {
+      for (const token of nodeGroups.flat()) {
+        if (isUnparsedToken(token)) warn(`Unrecognized node syntax: ${token}`);
       }
 
-      const bidir = arrow.startsWith("<");
-      const flow: ParsedMermaidEdge["flow"] =
-        arrow.includes(".") ? "dash" : arrow.includes("=") ? "pulse" : arrow === "---" ? "solid" : "packet";
+      links.forEach(({ arrow, label }, i) => {
+        const bidir = arrow.startsWith("<");
+        const flow: ParsedMermaidEdge["flow"] =
+          arrow.includes(".") ? "dash" : arrow.includes("=") ? "pulse" : arrow === "---" ? "solid" : "packet";
 
-      for (const fp of fromParts) {
-        const src = ensureNode(fp, activeGroup);
-        for (const tp of toParts) {
-          const dst = ensureNode(tp, activeGroup);
-          edges.push({
-            from: src.id,
-            to: dst.id,
-            label: edgeLabel,
-            flow,
-            bidir,
-            color: src.color,
-          });
+        for (const fp of nodeGroups[i]) {
+          const src = ensureNode(fp, activeGroup);
+          for (const tp of nodeGroups[i + 1]) {
+            const dst = ensureNode(tp, activeGroup);
+            edges.push({
+              from: src.id,
+              to: dst.id,
+              label,
+              flow,
+              bidir,
+              color: src.color,
+            });
+          }
         }
-      }
+      });
       continue;
     }
 

@@ -1491,9 +1491,8 @@ describe("import warnings", () => {
   it("reports skipped Mermaid lines without changing the output", () => {
     const { source, warnings } = convertMermaidWithWarnings(lossyMermaid);
     assert.equal(source, convertMermaidToWirepulse(lossyMermaid));
-    assert.deepEqual(warnings.map((w) => w.line), [5, 6, 7]);
+    assert.deepEqual(warnings.map((w) => w.line), [5, 6]);
     assert.equal(warnings[0].source, "classDef hot fill:#f00");
-    assert.match(warnings[2].message, /Chained/);
   });
 
   it("stays silent for clean Mermaid input", () => {
