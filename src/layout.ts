@@ -725,6 +725,7 @@ function routeDiagramEdges(
 
   const layoutEdges: LayoutEdge[] = [];
   const detourLanes = new Map<string, number>();
+  const placedDetourLabels: LabelBox[] = [];
   let specialBounds: Bounds | undefined;
   for (const edge of edges) {
     const src = nodes.get(edge.from);
@@ -747,7 +748,9 @@ function routeDiagramEdges(
         );
     const pairKey = `${edge.from}\0${edge.to}`;
     const laneIdx = detourLanes.get(pairKey) ?? 0;
-    const detoured = isLoop ? null : detourAroundNodes(baseRoute, src, dst, nodes, curve, labelHalfW, laneIdx);
+    const detoured = isLoop
+      ? null
+      : detourAroundNodes(baseRoute, src, dst, nodes, curve, labelHalfW, laneIdx, placedDetourLabels);
     if (detoured) detourLanes.set(pairKey, laneIdx + 1);
     const route = detoured ?? baseRoute;
     const { bounds, ...routed } = route;
@@ -874,7 +877,8 @@ function detourAroundNodes(
   nodes: Map<string, LayoutNode>,
   curve: "smooth" | "ortho" | "straight",
   labelHalfWidth: number,
-  laneIdx = 0
+  laneIdx: number,
+  placedLabels: LabelBox[]
 ): Route | null {
   const samples = sampleRoutePoints(route);
   const pad = 4;
@@ -901,39 +905,118 @@ function detourAroundNodes(
   const start: Point = [route.startX, route.startY];
   const end: Point = [route.endX, route.endY];
 
-  if (horizontal) {
-    const maxBottom = Math.max(...blocking.map((n) => n.y + n.height));
-    const laneStep = LABEL_HEIGHT + LABEL_GAP + 8;
-    const targetY = Math.round(maxBottom + 24 + LABEL_HEIGHT / 2 + laneIdx * laneStep);
-    const midX = Math.round((route.startX + route.endX) / 2);
-    if (curve === "smooth") {
-      const ctrlY = Math.round((targetY - 0.125 * (route.startY + route.endY)) / 0.75);
-      const span = route.endX - route.startX;
-      const c1: Point = [Math.round(route.startX + span * 0.2), ctrlY];
-      const c2: Point = [Math.round(route.endX - span * 0.2), ctrlY];
-      return routeFromPoints([start, c1, c2, end], true, midX, targetY);
+  // Build the detour for a given extra clearance, then re-check it against every
+  // card (not only the blockers of the original route). Push the lane further
+  // out until the new route is clear, so a detour never runs through a sibling.
+  const build = (extra: number): Route => {
+    if (horizontal) {
+      const maxBottom = Math.max(...blocking.map((n) => n.y + n.height));
+      const laneStep = LABEL_HEIGHT + LABEL_GAP + 8;
+      const targetY = Math.round(maxBottom + 24 + extra + LABEL_HEIGHT / 2 + laneIdx * laneStep);
+      const midX = Math.round((route.startX + route.endX) / 2);
+      if (curve === "smooth") {
+        const ctrlY = Math.round((targetY - 0.125 * (route.startY + route.endY)) / 0.75);
+        const span = route.endX - route.startX;
+        const c1: Point = [Math.round(route.startX + span * 0.2), ctrlY];
+        const c2: Point = [Math.round(route.endX - span * 0.2), ctrlY];
+        return routeFromPoints([start, c1, c2, end], true, midX, targetY);
+      }
+      const offset = route.endX >= route.startX ? 18 : -18;
+      const b1: Point = [route.startX + offset, targetY];
+      const b2: Point = [route.endX - offset, targetY];
+      return routeFromPoints([start, b1, b2, end], false, midX, targetY);
     }
-    const offset = route.endX >= route.startX ? 18 : -18;
-    const b1: Point = [route.startX + offset, targetY];
-    const b2: Point = [route.endX - offset, targetY];
-    return routeFromPoints([start, b1, b2, end], false, midX, targetY);
+
+    const maxRight = Math.max(...blocking.map((n) => n.x + n.width));
+    const targetX = Math.round(maxRight + 16 + extra + labelHalfWidth + laneIdx * 28);
+    const midY = Math.round((route.startY + route.endY) / 2);
+    const labelY = midY + laneIdx * (LABEL_HEIGHT + LABEL_GAP);
+    if (curve === "smooth") {
+      const ctrlX = Math.round((targetX - 0.125 * (route.startX + route.endX)) / 0.75);
+      const span = route.endY - route.startY;
+      const c1: Point = [ctrlX, Math.round(route.startY + span * 0.2)];
+      const c2: Point = [ctrlX, Math.round(route.endY - span * 0.2)];
+      return routeFromPoints([start, c1, c2, end], true, targetX, labelY);
+    }
+    const offset = route.endY >= route.startY ? 18 : -18;
+    const b1: Point = [targetX, route.startY + offset];
+    const b2: Point = [targetX, route.endY - offset];
+    return routeFromPoints([start, b1, b2, end], false, targetX, labelY);
+  };
+
+  const labelBoxAt = (x: number, y: number, halfW: number): LabelBox => ({
+    left: x - halfW,
+    right: x + halfW,
+    top: y - LABEL_HEIGHT / 2,
+    bottom: y + LABEL_HEIGHT / 2,
+  });
+  const overlaps = (a: LabelBox, b: LabelBox) =>
+    a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+  const cardBoxes = [...nodes.values()]
+    .filter((n) => n.node.id !== src.node.id && n.node.id !== dst.node.id)
+    .map((n): LabelBox => ({ left: n.x, right: n.x + n.width, top: n.y, bottom: n.y + n.height }));
+  const clearOfCards = (candidate: Route): boolean => {
+    const pts = denseRoutePoints(candidate);
+    const box = labelBoxAt(candidate.labelX, candidate.labelY, labelHalfWidth + pad);
+    for (const card of cardBoxes) {
+      const hitsPath = pts.some(
+        ([x, y]) => x > card.left && x < card.right && y > card.top && y < card.bottom
+      );
+      if (hitsPath || overlaps(box, card)) return false;
+    }
+    return true;
+  };
+
+  let candidate = build(0);
+  for (let step = 1; step <= 8 && !clearOfCards(candidate); step++) {
+    candidate = build(step * 24);
   }
 
-  const maxRight = Math.max(...blocking.map((n) => n.x + n.width));
-  const targetX = Math.round(maxRight + 16 + labelHalfWidth + laneIdx * 28);
-  const midY = Math.round((route.startY + route.endY) / 2);
-  const labelY = midY + laneIdx * (LABEL_HEIGHT + LABEL_GAP);
-  if (curve === "smooth") {
-    const ctrlX = Math.round((targetX - 0.125 * (route.startX + route.endX)) / 0.75);
-    const span = route.endY - route.startY;
-    const c1: Point = [ctrlX, Math.round(route.startY + span * 0.2)];
-    const c2: Point = [ctrlX, Math.round(route.endY - span * 0.2)];
-    return routeFromPoints([start, c1, c2, end], true, targetX, labelY);
+  // Slide the label along its lane (never off it) until it misses cards and
+  // labels already placed for other pairs.
+  if (labelHalfWidth > 0) {
+    const horizontalLane = horizontal;
+    const stepPx = horizontalLane ? labelHalfWidth * 2 + LABEL_GAP : LABEL_HEIGHT + LABEL_GAP;
+    const fits = (k: number): LabelBox | null => {
+      const x = horizontalLane ? candidate.labelX + k * stepPx : candidate.labelX;
+      const y = horizontalLane ? candidate.labelY : candidate.labelY + k * stepPx;
+      const box = labelBoxAt(x, y, labelHalfWidth + pad);
+      if (cardBoxes.some((card) => overlaps(box, card))) return null;
+      if (placedLabels.some((other) => overlaps(box, other))) return null;
+      return labelBoxAt(x, y, labelHalfWidth);
+    };
+    for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) {
+      const box = fits(k);
+      if (!box) continue;
+      candidate = {
+        ...candidate,
+        labelX: horizontalLane ? candidate.labelX + k * stepPx : candidate.labelX,
+        labelY: horizontalLane ? candidate.labelY : candidate.labelY + k * stepPx,
+      };
+      placedLabels.push(box);
+      break;
+    }
   }
-  const offset = route.endY >= route.startY ? 18 : -18;
-  const b1: Point = [targetX, route.startY + offset];
-  const b2: Point = [targetX, route.endY - offset];
-  return routeFromPoints([start, b1, b2, end], false, targetX, labelY);
+  return candidate;
+}
+
+type LabelBox = { left: number; right: number; top: number; bottom: number };
+
+// Like sampleRoutePoints but dense enough that a sampled point cannot skip a card edge.
+function denseRoutePoints(route: Route): Point[] {
+  const nums = route.pathD.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+  if (!route.pathD.includes(" C ") || nums.length < 8) return sampleRoutePoints(route);
+  const [x0, y0, x1, y1, x2, y2, x3, y3] = nums;
+  const pts: Point[] = [];
+  for (let i = 1; i < 200; i++) {
+    const t = i / 200;
+    const u = 1 - t;
+    pts.push([
+      u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3,
+      u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3,
+    ]);
+  }
+  return pts;
 }
 
 function routeEdge(
