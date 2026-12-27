@@ -187,10 +187,21 @@ export function handleMcpRequest(req: JsonRpcRequest): JsonRpcResponse | null {
           result: toolText("Error: 'source' must be a non-empty string.", true),
         };
       }
-      const theme =
-        typeof args.theme === "string" && (THEME_NAMES as readonly string[]).includes(args.theme)
-          ? (args.theme as ThemeName)
-          : undefined;
+      let theme: ThemeName | undefined;
+      if (args.theme !== undefined && args.theme !== null && args.theme !== "") {
+        const requested = typeof args.theme === "string" ? args.theme.toLowerCase() : undefined;
+        theme = THEME_NAMES.find((name) => name === requested);
+        if (!theme) {
+          return {
+            jsonrpc: "2.0",
+            id,
+            result: toolText(
+              `Error: unknown theme ${JSON.stringify(args.theme)}. Valid: ${THEME_NAMES.join(", ")}`,
+              true
+            ),
+          };
+        }
+      }
       const res = compileDiagram(source, { theme });
 
       if (res.errors.length > 0) {
