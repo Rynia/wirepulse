@@ -175,7 +175,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       background: var(--panel);
       border-bottom: 1px solid var(--border);
       gap: 10px;
-      z-index: 20;
+      z-index: 35;
       overflow-x: auto;
     }
     .brand {
@@ -306,7 +306,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     /* Main Split Workspace */
     .workspace {
       display: grid;
-      grid-template-columns: 430px 1fr;
+      grid-template-columns: 430px minmax(0, 1fr);
       min-height: 0;
       overflow: hidden;
     }
@@ -377,6 +377,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     .preview-pane {
       display: flex;
       flex-direction: column;
+      min-width: 0;
       min-height: 0;
       background: #070a12;
       position: relative;
@@ -395,9 +396,8 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     .canvas-stage {
       flex: 1;
       overflow: auto;
+      scrollbar-gutter: stable;
       display: flex;
-      align-items: center;
-      justify-content: center;
       padding: 28px;
       transition: background 0.2s ease;
       background: #0d1117;
@@ -412,7 +412,10 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       transition: background 0.2s, border-color 0.2s;
       border: 1px solid #30363d;
       background: #0d1117;
-      max-width: 100%;
+      min-width: min(100%, 360px);
+      flex-shrink: 0;
+      /* Auto margins center the card but, unlike justify-content, never push overflow out of scroll reach. */
+      margin: auto;
     }
     .canvas-stage.gh-light .readme-card {
       border-color: #d0d7de;
@@ -424,19 +427,23 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       color: #8b949e;
       margin-bottom: 10px;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
+      gap: 0 12px;
+      /* The label follows the diagram width instead of dictating it. */
+      width: 0;
+      min-width: 100%;
     }
     .canvas-stage.gh-light .readme-label { color: #57606a; }
 
     #svg-container {
-      transform-origin: center center;
-      transition: transform 0.15s ease;
+      margin: 0 auto;
       user-select: none;
     }
     #svg-container svg {
       display: block;
-      max-width: 100%;
+      width: 100%;
       height: auto;
     }
     #svg-container g.wp-node { cursor: grab; }
@@ -485,12 +492,12 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     .copy-menu { position: relative; display: inline-flex; }
     .copy-menu-items {
       display: none;
-      position: absolute;
-      right: 0;
-      top: calc(100% + 6px);
+      /* Fixed, so the scrolling top bar cannot clip it. Placed by placeCopyMenu(). */
+      position: fixed;
       flex-direction: column;
       gap: 3px;
       min-width: 230px;
+      max-width: calc(100vw - 16px);
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -599,9 +606,11 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       z-index: 100;
     }
     .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.warn { border-color: var(--amber); color: #fde68a; }
+    .toast.error { border-color: var(--rose); color: #fecdd3; }
 
     @media (max-width: 960px) {
-      .workspace { grid-template-columns: 1fr; grid-template-rows: 42% 58%; }
+      .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: 42% 58%; }
       .editor-pane { border-right: none; border-bottom: 1px solid var(--border); }
     }
   </style>
@@ -632,7 +641,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       <div class="toolbar-group">
         <button id="btn-save" style="display:none;" title="Save to disk (Ctrl+S)">💾 Save</button>
         <div class="copy-menu">
-          <button id="btn-copy-md" title="Copy a GitHub README embed snippet (Light+Dark picture or auto-theme Markdown)">Copy README ▾</button>
+          <button id="btn-copy-md" aria-haspopup="true" aria-expanded="false" title="Copy a GitHub README embed snippet (Light+Dark picture or auto-theme Markdown)">Copy README ▾</button>
           <div id="copy-menu-items" class="copy-menu-items">
             <button id="btn-copy-md-picture" title="Dark/light-aware <picture> snippet with two SVG files">Light + Dark (&lt;picture&gt;)</button>
             <button id="btn-copy-md-markdown" title="Single-line Markdown image using the auto-themed SVG">Markdown (auto theme)</button>
@@ -736,7 +745,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     </div>
   </div>
 
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script type="module">
     const BOOT = ${bootstrap};
@@ -768,6 +777,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     const btnRepoGenerate = document.getElementById('btn-repo-generate');
 
     let currentSvg = '';
+    let currentSvgPaused = false;
     let isPaused = false;
     let zoom = 1;
     let renderTimer = null;
@@ -783,11 +793,26 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     }
     mermaidInput.value = BOOT.sampleMermaid;
 
-    function showToast(msg) {
+    function showToast(msg, kind) {
       toastEl.textContent = msg;
+      toastEl.classList.toggle('warn', kind === 'warn');
+      toastEl.classList.toggle('error', kind === 'error');
       toastEl.classList.add('show');
       clearTimeout(toastEl._t);
-      toastEl._t = setTimeout(() => toastEl.classList.remove('show'), 2600);
+      toastEl._t = setTimeout(() => toastEl.classList.remove('show'), kind ? 6000 : 2600);
+    }
+
+    async function copyText(text, okMsg, failMsg) {
+      try {
+        // Undefined on insecure origins, where writeText would otherwise be skipped silently.
+        if (!navigator.clipboard) throw new Error('Clipboard API unavailable');
+        await navigator.clipboard.writeText(text);
+      } catch {
+        showToast(failMsg, 'error');
+        return false;
+      }
+      showToast(okMsg);
+      return true;
     }
 
     // Populate Templates
@@ -819,10 +844,11 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       const chip = document.createElement('button');
       chip.className = 'icon-chip';
       chip.textContent = iconName;
-      chip.onclick = () => {
-        navigator.clipboard?.writeText('icon=' + iconName);
-        showToast('Copied icon=' + iconName);
-      };
+      chip.onclick = () => copyText(
+        'icon=' + iconName,
+        'Copied icon=' + iconName,
+        'Could not copy. Type icon=' + iconName + ' manually.'
+      );
       iconGrid.appendChild(chip);
     }
 
@@ -849,7 +875,9 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       try {
         const data = await apiRender(payload);
         currentSvg = data.svg || '';
+        currentSvgPaused = payload.paused;
         svgContainer.innerHTML = data.previewSvg || currentSvg;
+        applyZoom();
         attachNodeDragHandlers();
 
         const diagnostics = (data.errors || [])
@@ -895,21 +923,29 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
           const nodeId = g.getAttribute('data-node-id');
           const origCol = Number(g.getAttribute('data-col') || 0);
           const origRow = Number(g.getAttribute('data-row') || 0);
-          const startX = ev.clientX;
-          const startY = ev.clientY;
+          // Map through the live screen matrix: it covers fit scaling, zoom and scrolling.
+          const toSvgPoint = (e) =>
+            new DOMPoint(e.clientX, e.clientY).matrixTransform(svgEl.getScreenCTM().inverse());
+          const start = toSvgPoint(ev);
           let dx = 0;
           let dy = 0;
 
           const onMove = (moveEv) => {
-            dx = (moveEv.clientX - startX) / zoom;
-            dy = (moveEv.clientY - startY) / zoom;
+            const point = toSvgPoint(moveEv);
+            dx = point.x - start.x;
+            dy = point.y - start.y;
             g.setAttribute('transform', 'translate(' + Math.round(dx) + ',' + Math.round(dy) + ')');
           };
 
-          const onUp = async () => {
+          const stopDrag = () => {
             window.removeEventListener('pointermove', onMove);
             window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', stopDrag);
             g.removeAttribute('transform');
+          };
+
+          const onUp = async () => {
+            stopDrag();
 
             if (Math.abs(dx) < 35 && Math.abs(dy) < 25) return;
 
@@ -937,6 +973,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
 
           window.addEventListener('pointermove', onMove);
           window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointercancel', stopDrag);
         });
       });
     }
@@ -1059,13 +1096,25 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       renderNow();
     });
 
+    // Zoom changes the layout width (not a transform), so the stage can scroll to every part.
+    // 100% means "fit": natural size, or narrower when the stage is. The <svg> is left untouched
+    // because PNG and WebM export serialize it.
     function applyZoom() {
-      svgContainer.style.transform = 'scale(' + zoom.toFixed(2) + ')';
+      const svgEl = svgContainer.querySelector('svg');
+      if (svgEl) {
+        const px = (el, prop) => parseFloat(getComputedStyle(el)[prop]) || 0;
+        const inset = (el) => px(el, 'paddingLeft') + px(el, 'paddingRight') +
+          px(el, 'borderLeftWidth') + px(el, 'borderRightWidth');
+        const available = canvasStage.clientWidth - inset(canvasStage) - inset(svgContainer.parentElement);
+        const natural = Number(svgEl.getAttribute('width')) || available;
+        svgContainer.style.width = Math.max(1, Math.min(natural, available) * zoom) + 'px';
+      }
       zoomLabel.textContent = Math.round(zoom * 100) + '%';
     }
     document.getElementById('btn-zoom-in').onclick = () => { zoom = Math.min(2, zoom + 0.15); applyZoom(); };
     document.getElementById('btn-zoom-out').onclick = () => { zoom = Math.max(0.4, zoom - 0.15); applyZoom(); };
     document.getElementById('btn-zoom-reset').onclick = () => { zoom = 1; applyZoom(); };
+    window.addEventListener('resize', applyZoom);
 
     let quickCounter = 1;
     document.getElementById('btn-add-node').onclick = () => {
@@ -1088,8 +1137,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       const encoded = btoa(unescape(encodeURIComponent(editor.value)));
       const url = window.location.origin + window.location.pathname + '#wp=' + encoded;
       window.history.replaceState(null, '', '#wp=' + encoded);
-      navigator.clipboard?.writeText(url);
-      showToast('Shareable URL copied to clipboard!');
+      copyText(url, 'Shareable URL copied to clipboard!', 'Could not copy. The shareable URL is in the address bar.');
     };
 
     document.getElementById('btn-export-svg').onclick = () => {
@@ -1100,7 +1148,11 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       a.download = 'architecture.svg';
       a.click();
       URL.revokeObjectURL(a.href);
-      showToast('Downloaded pure zero-JS architecture.svg!');
+      if (currentSvgPaused) {
+        showToast('Downloaded a PAUSED, non-animated architecture.svg. Press Play and download again for animation.', 'warn');
+      } else {
+        showToast('Downloaded pure zero-JS architecture.svg!');
+      }
     };
 
     function buildEditUrl() {
@@ -1127,22 +1179,38 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       return '[![Architecture](./docs/architecture.svg)](' + editUrl + ')\\n[Edit this diagram in wirepulse](' + editUrl + ')';
     }
 
-    function copySnippet(text, toastMsg) {
-      navigator.clipboard?.writeText(text);
-      showToast(toastMsg);
-      copyMenuItems.classList.remove('open');
-    }
-
     const copyMenuBtn = document.getElementById('btn-copy-md');
     const copyMenuItems = document.getElementById('copy-menu-items');
-    copyMenuBtn.onclick = () => {
-      copyMenuItems.classList.toggle('open');
-    };
+
+    // Right-align under the button, clamped to the viewport (the button can be scrolled partly out).
+    function placeCopyMenu() {
+      if (!copyMenuItems.classList.contains('open')) return;
+      const anchor = copyMenuBtn.getBoundingClientRect();
+      const width = copyMenuItems.offsetWidth;
+      const maxLeft = document.documentElement.clientWidth - width - 8;
+      copyMenuItems.style.left = Math.max(8, Math.min(anchor.right - width, maxLeft)) + 'px';
+      copyMenuItems.style.top = (anchor.bottom + 6) + 'px';
+    }
+
+    function setCopyMenu(open) {
+      // Closing with focus inside would drop focus to <body>; hand it back to the trigger.
+      if (!open && copyMenuItems.contains(document.activeElement)) copyMenuBtn.focus();
+      copyMenuItems.classList.toggle('open', open);
+      copyMenuBtn.setAttribute('aria-expanded', String(open));
+      placeCopyMenu();
+    }
+
+    function copySnippet(text, toastMsg) {
+      setCopyMenu(false);
+      return copyText(text, toastMsg, 'Could not copy to clipboard. Check the browser clipboard permission.');
+    }
+
+    copyMenuBtn.onclick = () => setCopyMenu(!copyMenuItems.classList.contains('open'));
     document.addEventListener('click', (e) => {
-      if (e.target !== copyMenuBtn && !copyMenuItems.contains(e.target)) {
-        copyMenuItems.classList.remove('open');
-      }
+      if (e.target !== copyMenuBtn && !copyMenuItems.contains(e.target)) setCopyMenu(false);
     });
+    window.addEventListener('resize', placeCopyMenu);
+    document.querySelector('.topbar').addEventListener('scroll', placeCopyMenu);
     document.getElementById('btn-copy-md-picture').onclick = () =>
       copySnippet(getPictureSnippet(), 'Copied GitHub README <picture> + Edit link!');
     document.getElementById('btn-copy-md-markdown').onclick = () =>
@@ -1197,6 +1265,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         a.href = URL.createObjectURL(outBlob);
         a.download = 'architecture.webm';
         a.click();
+        URL.revokeObjectURL(a.href);
         showToast('Exported animated architecture.webm!');
       };
 
@@ -1218,6 +1287,10 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         }
         requestAnimationFrame(frame);
       };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        showToast('WebM export failed: the diagram could not be rasterized.', 'error');
+      };
       img.src = url;
     };
 
@@ -1229,7 +1302,11 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         body: JSON.stringify({ source: editor.value, svg: currentSvg }),
       });
       if (res.ok) {
-        showToast('Saved ' + (BOOT.fileName || 'file') + ' to disk!');
+        if (currentSvgPaused) {
+          showToast('Saved ' + (BOOT.fileName || 'file') + '. Preview is PAUSED: any SVG written with it is non-animated.', 'warn');
+        } else {
+          showToast('Saved ' + (BOOT.fileName || 'file') + ' to disk!');
+        }
       } else {
         showToast('Failed to save file.');
       }
@@ -1239,7 +1316,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       if (e.key === 'Escape') {
         repoModal.classList.remove('open');
         mermaidModal.classList.remove('open');
-        copyMenuItems.classList.remove('open');
+        setCopyMenu(false);
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && document.activeElement === editor) {
