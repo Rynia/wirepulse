@@ -50,13 +50,32 @@ test("quoted keys and values are still attributes when the equals sign is outsid
   assert.deepEqual([label, col, sublabel, color], ["api", 3, "col=1", "rose"]);
 });
 
-test("an explicit label leaves later quoted attributes intact", () => {
-  const line = 'node api label="API" "at=9,8"';
-  const { spec, errors } = parseDiagram(`${line}\napi -> db label="OK" 'flow=dash'`);
+for (const order of ["before", "after"]) {
+  const withLabel = (attr: string, label: string) =>
+    order === "before" ? `${attr} label="${label}"` : `label="${label}" ${attr}`;
+
+  test(`quoted coordinates ${order} an explicit label work when parsing and dragging`, () => {
+    const line = `node api ${withLabel('"at=9,8"', "API")}`;
+    const { spec, errors } = parseDiagram(line);
+    assert.deepEqual(errors, []);
+    const { label, col, row } = spec.nodes[0];
+    assert.deepEqual([label, col, row], ["API", 9, 8]);
+    assert.equal(updateNodeGridInSource(line, "api", 1, 2), 'node api label="API" col=1 row=2');
+  });
+
+  test(`quoted edge and group attributes ${order} an explicit label still apply`, () => {
+    const { spec, errors } = parseDiagram(`
+      group app ${withLabel("'color=rose'", "App")}
+      a -> b ${withLabel('"flow=dash"', "go")}
+    `);
+    assert.deepEqual(errors, []);
+    assert.deepEqual([spec.edges[0].label, spec.edges[0].flow], ["go", "dash"]);
+    assert.deepEqual([spec.groups[0].label, spec.groups[0].color], ["App", "rose"]);
+  });
+}
+
+test("a fully quoted label= token is itself a positional label", () => {
+  const { spec, errors } = parseDiagram('node api "label=API"');
   assert.deepEqual(errors, []);
-  const { label, col, row } = spec.nodes[0];
-  assert.deepEqual([label, col, row], ["API", 9, 8]);
-  assert.equal(spec.edges[0].label, "OK");
-  assert.equal(spec.edges[0].flow, "dash");
-  assert.equal(updateNodeGridInSource(line, "api", 1, 2), 'node api label="API" col=1 row=2');
+  assert.equal(spec.nodes[0].label, "label=API");
 });

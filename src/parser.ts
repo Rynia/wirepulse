@@ -131,9 +131,10 @@ function splitKeyValues(tokens: LineToken[], positionalSlots: number) {
   const attrs: Record<string, string> = {};
   const keys = new Map<LineToken, string>();
 
+  // Reserve the label slot in either order. A fully quoted "label=..." can itself be text.
+  const hasLabel = tokens.some((tok) => !tok.fullyQuoted && attributeKey(tok.value) === "label");
+  const slots = hasLabel ? positionalSlots - 1 : positionalSlots;
   for (const tok of tokens) {
-    // A quoted token can fill an id or label slot. After the label, "at=1,2" still sets coordinates.
-    const slots = attrs.label === undefined ? positionalSlots : positionalSlots - 1;
     const key = tok.fullyQuoted && positionals.length < slots ? undefined : attributeKey(tok.value);
     if (key !== undefined) {
       keys.set(tok, key);
