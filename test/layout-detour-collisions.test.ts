@@ -55,3 +55,27 @@ a -> e "audit log"
     }
   }
 });
+
+test("when no detour clearance is clean, the plain detour is kept instead of the farthest lane", () => {
+  // Here every clearance step still crosses or overlaps a card, so the layout must
+  // fall back to the first detour (build(0)) rather than the widest one (~x=599).
+  const { spec, errors } = parseDiagram(`
+direction: TB
+n0 -> n1
+n1 -> n2
+n2 -> n3
+n3 -> n4
+n4 -> n5
+n5 -> n6
+n6 -> n7
+n7 -> n8
+n8 -> n0 "L2"
+n0 -> n8 "L0"
+`);
+  assert.deepEqual(errors, []);
+  const layout = layoutDiagram(spec);
+  const back = layout.edges.find((e) => e.edge.from === "n8" && e.edge.to === "n0");
+  assert.ok(back, "missing n8 -> n0 edge");
+  const xs = sampleCubicPoints(back.pathD).map(([x]) => x);
+  assert.ok(Math.max(...xs) < 400, `detour lane too far out: max x ${Math.max(...xs)}`);
+});

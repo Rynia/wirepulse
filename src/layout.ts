@@ -967,9 +967,16 @@ function detourAroundNodes(
     return true;
   };
 
+  // If no clearance yields a clean route, keep the plain detour (build(0)) rather
+  // than the farthest lane, which tended to be worse than the original layout.
   let candidate = build(0);
-  for (let step = 1; step <= 8 && !clearOfCards(candidate); step++) {
-    candidate = build(step * 24);
+  if (!clearOfCards(candidate)) {
+    let clean: Route | null = null;
+    for (let step = 1; step <= 8 && !clean; step++) {
+      const next = build(step * 24);
+      if (clearOfCards(next)) clean = next;
+    }
+    if (clean) candidate = clean;
   }
 
   // Slide the label along its lane (never off it) until it misses cards and
