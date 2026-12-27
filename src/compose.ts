@@ -545,13 +545,17 @@ export function parseDockerCompose(
         } else if (flowMapMatch) {
           const parsed = parseFlowMappingEntries(flowMapMatch[1]);
           if (parsed.unclosed || parsed.trailing) {
-            warn("Unclosed `depends_on` flow mapping");
+            warn("Unclosed or multi-line `depends_on` flow mapping is only partly supported");
           }
           for (const entry of parsed.entries) {
             const pair = splitTopLevelColon(entry);
             const dep = pair ? stripQuotes(pair[0]) : "";
             if (!pair || !dep) {
               warn("Unparsed `depends_on` entry ignored");
+              continue;
+            }
+            if (dep === "<<") {
+              warn("`<<` is not supported in `depends_on`");
               continue;
             }
             addDependency(dep);
@@ -568,7 +572,9 @@ export function parseDockerCompose(
               warn(`Inline \`depends_on\` options for \`${dep}\` are not represented in the diagram`);
             }
           }
-          section = null;
+          section = parsed.unclosed ? "depends_on" : null;
+          sectionIndent = indent;
+          dependsOnChildIndent = null;
         } else {
           section = "depends_on";
           sectionIndent = indent;

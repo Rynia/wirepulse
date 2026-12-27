@@ -69,7 +69,7 @@ services:
     image: postgres:16
 `;
     const unclosed = convertComposeWithWarnings(unclosedYaml);
-    assert.ok(unclosed.warnings.some((w: ImportWarning) => w.line === 5 && /Unclosed/i.test(w.message)));
+    assert.ok(unclosed.warnings.some((w: ImportWarning) => w.line === 5 && /Unclosed|multi-line/i.test(w.message)));
 
     const unsupportedYaml = `
 services:
@@ -83,6 +83,39 @@ services:
     assert.equal(unsupported.warnings.length, 1);
     assert.equal(unsupported.warnings[0]?.line, 5);
     assert.match(unsupported.warnings[0]?.message ?? "", /`restart`/);
+  });
+
+  it("keeps reading edges in multi-line flow depends_on and avoids treating << as a service", () => {
+    const multilineYaml = `
+services:
+  api:
+    image: node:20
+    depends_on: {
+      db: {condition: service_healthy},
+      cache: {condition: service_started}
+    }
+  db:
+    image: postgres:16
+  cache:
+    image: redis:7
+`;
+    const multi = convertComposeWithWarnings(multilineYaml);
+    assert.match(multi.source, /api -> db "healthy" flow=packet/);
+    assert.match(multi.source, /api -> cache/);
+    assert.ok(multi.warnings.some((w: ImportWarning) => w.line === 5 && /partly supported/i.test(w.message)));
+
+    const mergeYaml = `
+services:
+  api:
+    image: node:20
+    depends_on: {<<: *deps, db: {condition: service_healthy}}
+  db:
+    image: postgres:16
+`;
+    const merged = convertComposeWithWarnings(mergeYaml);
+    assert.match(merged.source, /api -> db "healthy" flow=packet/);
+    assert.ok(!merged.warnings.some((w: ImportWarning) => /undefined service.*<</i.test(w.message)));
+    assert.ok(merged.warnings.some((w: ImportWarning) => /<</.test(w.message)));
   });
 
   it("reuses undefined-service warning and --strict exit behavior", () => {
