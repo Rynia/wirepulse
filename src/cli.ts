@@ -98,6 +98,18 @@ function defaultOutPath(inputPath: string): string {
   return path.join(parsed.dir, `${parsed.name}.svg`);
 }
 
+function guardInput(inputPath: string, outputs: string[]): void {
+  const input = fs.statSync(inputPath, { bigint: true });
+  for (const outputPath of outputs) {
+    // stat follows links, and file identity also catches hard links and case aliases.
+    const output = fs.statSync(outputPath, { bigint: true, throwIfNoEntry: false });
+    if (outputPath === inputPath || (output && output.dev === input.dev && output.ino === input.ino)) {
+      console.error(`${fmt("31", "Error:")} Refusing to overwrite input ${inputPath} with output ${outputPath}`);
+      process.exit(1);
+    }
+  }
+}
+
 function buildOnce(
   inputPath: string,
   outPath: string,
@@ -112,17 +124,17 @@ function buildOnce(
     return false;
   }
 
+  const { dir: outDir, name } = path.parse(outPath);
+  const lightPath = path.join(outDir, `${name}-light.svg`);
+  const darkPath = path.join(outDir, `${name}-dark.svg`);
+  guardInput(inputPath, lightDark ? [lightPath, darkPath] : [outPath]);
+
   const source = fs.readFileSync(inputPath, "utf8");
-  const outDir = path.dirname(outPath);
   if (outDir && !fs.existsSync(outDir)) {
     fs.mkdirSync(outDir, { recursive: true });
   }
 
   if (lightDark) {
-    const parsed = path.parse(outPath);
-    const lightPath = path.join(parsed.dir, `${parsed.name}-light.svg`);
-    const darkPath = path.join(parsed.dir, `${parsed.name}-dark.svg`);
-
     const lightRes = compileDiagram(source, {
       theme: "paper",
       speedMultiplier: speedMul,
@@ -383,6 +395,7 @@ async function main(): Promise<void> {
     const resolvedInput = path.resolve(input);
     const parsedName = path.parse(resolvedInput);
     const outWp = path.resolve(values.out || path.join(parsedName.dir, `${parsedName.name}.wp`));
+    guardInput(resolvedInput, [outWp]);
     const raw = fs.readFileSync(resolvedInput, "utf8");
     const isCompose = /\.ya?ml$/i.test(parsedName.ext) || isDockerComposeSource(raw);
     const convert = isCompose ? convertComposeWithWarnings : convertMermaidWithWarnings;
