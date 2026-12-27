@@ -2,6 +2,17 @@
 
 All notable changes to `wirepulse` will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+- **Studio Redesign (`src/studio-html.ts`):** Refreshed visual identity, a toolbar that wraps into input, appearance and export groups, and a compact mobile layout.
+
+### Fixed
+- **Studio Interactions (`src/studio-html.ts`):** The Copy README menu is no longer clipped, zoomed diagrams stay fully scrollable, node dragging is accurate at any zoom and works on touch screens, clipboard failures are reported, paused SVG downloads warn, and the WebM export releases its object URL.
+
+### Accessibility
+- **Studio (`src/studio-html.ts`):** Native modal dialogs, labelled fields, `aria-pressed` / `aria-expanded` state, Escape for the icon panel, visible focus, and reduced-motion support. Exported SVGs are unchanged.
+
 ## [0.7.0] - 2026-12-25
 
 ### Added

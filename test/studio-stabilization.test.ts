@@ -69,6 +69,16 @@ describe("Studio stabilization", () => {
         assert.match(html, /\.copy-menu-items \{[^}]*position: fixed;/);
       });
 
+      it("uses native dialogs with labelled fields and exposes toggle state", () => {
+        assert.equal(html.match(/<dialog id="(repo|mermaid)-modal" class="modal" aria-labelledby=/g)?.length, 2);
+        assert.equal(inlineScript(html).match(/Modal\.showModal\(\)/g)?.length, 2);
+        assert.match(html, /<input id="repo-input"[^>]* aria-label=/);
+        assert.match(html, /<textarea id="mermaid-input"[^>]* aria-label=/);
+        assert.match(html, /id="btn-gh-dark" aria-pressed="true"/);
+        assert.match(html, /id="btn-icons" aria-expanded="false" aria-controls="icon-drawer"/);
+        assert.match(html, /prefers-reduced-motion: reduce/);
+      });
+
       it("warns on paused exports and releases the WebM URL", () => {
         assert.match(html, /currentSvgPaused = payload\.paused;/);
         assert.match(html, /PAUSED, non-animated architecture\.svg/);

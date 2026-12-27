@@ -192,7 +192,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       font: 500 12px/1 var(--sans);
       color: var(--text);
       background: var(--surface);
-      border: 1px solid var(--border);
+      border: 1px solid transparent;
       border-radius: var(--radius);
       height: var(--control-h);
       padding: 0 10px;
@@ -209,14 +209,17 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     }
     select, input { border-color: var(--input-border); }
     select { cursor: pointer; padding: 0 6px; min-width: 0; }
-    button:hover, select:hover, a.btn-link:hover { background: var(--surface-hover); border-color: var(--input-border); }
+    button:hover, a.btn-link:hover { background: var(--surface-hover); }
+    /* Field borders stay at 3:1 or better, so their hover brightens the border, not the fill. */
+    select:hover, input:hover { border-color: var(--muted); }
     button:active, a.btn-link:active { background: var(--border); }
-    button:disabled { cursor: default; opacity: 0.6; }
+    button:disabled, button:disabled:hover { cursor: default; opacity: 0.6; background: var(--surface); }
+    ::placeholder { color: var(--muted); }
     button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible {
       outline: 2px solid var(--accent);
-      outline-offset: 1px;
+      outline-offset: 2px;
     }
-    button.active, button.primary { color: var(--accent); border-color: var(--accent); }
+    button[aria-pressed="true"], button.active, button.primary { color: var(--accent); border-color: var(--accent); }
     .ico { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
     /* Header */
@@ -253,6 +256,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     #btn-play.active .i-play { display: block; }
     #btn-export-svg { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 650; }
     #btn-export-svg:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    #btn-export-svg:active { background: #a3d650; border-color: #a3d650; }
     a.star-btn { background: transparent; color: var(--muted); }
     a.star-btn:hover { color: var(--text); }
 
@@ -301,7 +305,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       white-space: pre;
       overflow: auto;
     }
-    textarea#dsl-editor:focus-visible { outline: 1px solid var(--input-border); outline-offset: -1px; }
+    textarea#dsl-editor:focus-visible, .canvas-stage:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
     .errors-panel {
       display: none;
       max-height: 110px;
@@ -324,10 +328,11 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     }
     .preview-controls { background: var(--panel); }
     .segmented { display: flex; }
-    .segmented > * { border-radius: 0; margin-left: -1px; position: relative; }
+    .segmented > * { border-radius: 0; margin-left: -1px; position: relative; border-color: var(--border); }
     .segmented > :first-child { border-radius: var(--radius) 0 0 var(--radius); margin-left: 0; }
     .segmented > :last-child { border-radius: 0 var(--radius) var(--radius) 0; }
-    .segmented > .active, .segmented > :focus-visible { z-index: 1; }
+    .segmented > [aria-pressed="true"] { border-color: var(--accent); }
+    .segmented > [aria-pressed="true"], .segmented > :focus-visible { z-index: 1; }
     #btn-zoom-out, #btn-zoom-in { width: var(--control-h); padding: 0; font-size: 15px; }
     #zoom-label {
       display: flex;
@@ -413,34 +418,22 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       z-index: 40;
     }
     .copy-menu-items.open { display: flex; }
-    .copy-menu-items button { width: 100%; justify-content: flex-start; background: transparent; border-color: transparent; }
+    .copy-menu-items button { width: 100%; justify-content: flex-start; background: transparent; }
     .copy-menu-items button:hover { background: var(--surface-hover); }
 
     /* Modals */
-    .modal-backdrop {
-      display: none;
-      position: fixed;
-      inset: 0;
-      z-index: 60;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      background: rgba(5, 7, 5, 0.8);
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal-box {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      width: 100%;
-      max-width: 620px;
-      max-height: 100%;
+    dialog.modal {
+      margin: auto;
+      width: min(620px, calc(100vw - 32px));
+      max-height: calc(100dvh - 32px);
       overflow-y: auto;
-      padding: 20px;
+      color: var(--text);
       background: var(--panel);
       border: 1px solid var(--input-border);
       border-radius: 10px;
     }
+    dialog.modal::backdrop { background: rgba(5, 7, 5, 0.8); }
+    .modal-box { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
     .modal-box h2 { font-size: 15px; font-weight: 650; }
     .modal-box p { font-size: 12.5px; color: var(--muted); line-height: 1.55; }
     .modal-box code { font-family: var(--mono); color: var(--text); }
@@ -509,22 +502,46 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     @media (max-width: 1360px) {
       .wide { display: none; }
     }
+    @media (pointer: coarse) {
+      button, select, input, a.btn-link { --control-h: 36px; }
+    }
     @media (max-width: 960px) {
-      .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 40%) minmax(0, 1fr); }
+      .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
       .topbar .toolbar-group + .toolbar-group { border-left: none; padding-left: 0; }
       .editor-pane { border-right: none; border-bottom: 1px solid var(--border); }
       .canvas-stage { padding: 16px; }
     }
     @media (max-width: 640px) {
+      .app { grid-template-rows: auto minmax(0, 1fr) 24px; }
+      button, select, input, a.btn-link { --control-h: 36px; }
+      .quick-btn, .icon-chip { --control-h: 32px; }
+      /* Flatten the wrappers so three rows can be filled in DOM (and therefore tab) order. */
       .topbar { gap: 6px; padding: 8px; }
-      .topbar .toolbar-group { width: 100%; }
-      .topbar .toolbar-end { display: contents; }
-      .brand { flex: 1; order: -2; }
-      a.star-btn { order: -1; }
-      #template-select, #theme-select { flex: 1; width: auto; }
-      #btn-export-svg { flex: 1; }
-      .pane-header, .preview-controls { gap: 6px; padding: 6px 8px; }
+      .topbar .toolbar-end, .topbar .toolbar-group { display: contents; }
+      .brand { margin-right: 0; }
+      .topbar > .toolbar-group:first-of-type::after { content: ''; width: 100%; margin-top: -6px; }
+      #template-select { flex: 1; width: 0; }
+      #theme-select { flex: 1; width: 0; }
+      #template-select { padding: 0 2px; }
+      #btn-from-repo, #btn-import-mermaid { padding: 0 6px; }
+      #btn-from-repo .ico, #btn-import-mermaid .ico, .optional { display: none; }
+      .topbar > .toolbar-group:nth-of-type(2)::after { content: ''; width: 100%; margin-top: -6px; }
+      #btn-save, #btn-copy-md, #btn-export-png, #btn-export-webm { padding: 0 8px; }
+      #btn-export-svg { flex: 1; padding: 0 6px; }
+      a.star-btn { width: 36px; padding: 0; }
+      a.star-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .pane-header, .preview-controls { gap: 6px; padding: 5px 8px; }
+      textarea#dsl-editor { padding: 10px 12px; }
+      .canvas-stage { padding: 8px; }
+      .readme-card { padding: 8px; }
+      .readme-label { justify-content: flex-end; margin-bottom: 8px; }
+      .readme-label > :first-child { display: none; }
       .statusbar > :last-child { display: none; }
+      .can-save a.star-btn { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      /* Studio chrome only. The diagram SVG carries its own reduced-motion rule. */
+      button, select, input, a.btn-link, .toast { transition: none; }
     }
   </style>
 </head>
@@ -540,13 +557,13 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       </a>
 
       <div class="toolbar-group" role="group" aria-label="Input">
-        <select id="template-select" title="Load a starter architecture template"></select>
+        <select id="template-select" title="Load a starter architecture template" aria-label="Template"></select>
         <button id="btn-from-repo" aria-label="From GitHub Repo" title="Paste any public GitHub repo URL to auto-generate its animated SVG">${ICONS.repo}<span><span class="wide">From GitHub </span>Repo</span></button>
         <button id="btn-import-mermaid" aria-label="Import Mermaid" title="Paste a static Mermaid flowchart and animate it instantly">${ICONS.import}<span><span class="wide">Import </span>Mermaid</span></button>
       </div>
 
       <div class="toolbar-group" role="group" aria-label="Appearance">
-        <select id="theme-select" title="Override diagram theme"></select>
+        <select id="theme-select" title="Override diagram theme" aria-label="Diagram theme"></select>
         <button id="btn-play" title="Pause or resume SVG animations">${ICONS.pause}${ICONS.play}<span id="play-label">Pause</span></button>
         <select id="speed-select" title="Animation speed multiplier" aria-label="Animation speed">
           <option value="0.5">0.5x</option>
@@ -558,9 +575,9 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
 
       <div class="toolbar-end">
         <div class="toolbar-group" role="group" aria-label="Export">
-          <button id="btn-save" style="display:none;" title="Save to disk (Ctrl+S)">${ICONS.save}Save</button>
+          <button id="btn-save" style="display:none;" title="Save to disk (Ctrl+S)" aria-label="Save">${ICONS.save}<span class="optional">Save</span></button>
           <div class="copy-menu">
-            <button id="btn-copy-md" aria-haspopup="true" aria-expanded="false" title="Copy a GitHub README embed snippet (Light+Dark picture or auto-theme Markdown)">Copy README${ICONS.chevron}</button>
+            <button id="btn-copy-md" aria-controls="copy-menu-items" aria-expanded="false" title="Copy a GitHub README embed snippet (Light+Dark picture or auto-theme Markdown)" aria-label="Copy README">Copy<span class="optional">README</span>${ICONS.chevron}</button>
             <div id="copy-menu-items" class="copy-menu-items">
               <button id="btn-copy-md-picture" title="Dark/light-aware <picture> snippet with two SVG files">Light + Dark (&lt;picture&gt;)</button>
               <button id="btn-copy-md-markdown" title="Single-line Markdown image using the auto-themed SVG">Markdown (auto theme)</button>
@@ -570,7 +587,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
           <button id="btn-export-webm" title="Record 3.5s animated WebM video">WebM</button>
           <button id="btn-export-svg" title="Download pure zero-JS animated SVG">${ICONS.download}Download SVG</button>
         </div>
-        <a class="btn-link star-btn" href="https://github.com/Rynia/wirepulse" target="_blank" rel="noopener">${ICONS.star}Star</a>
+        <a class="btn-link star-btn" href="https://github.com/Rynia/wirepulse" target="_blank" rel="noopener">${ICONS.star}<span>Star</span></a>
       </div>
     </header>
 
@@ -582,31 +599,31 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
             <button class="quick-btn" id="btn-add-node">+ Node</button>
             <button class="quick-btn" id="btn-add-edge">+ Edge</button>
             <button class="quick-btn" id="btn-add-group">+ Group</button>
-            <button class="quick-btn" id="btn-icons">Icons</button>
+            <button class="quick-btn" id="btn-icons" aria-expanded="false" aria-controls="icon-drawer">Icons</button>
           </div>
         </div>
         <textarea id="dsl-editor" spellcheck="false" aria-label="Wirepulse Diagram DSL Editor"></textarea>
-        <div id="errors-panel" class="errors-panel"></div>
+        <div id="errors-panel" class="errors-panel" role="status"></div>
       </section>
 
       <section class="preview-pane">
         <div class="preview-controls">
           <div class="toolbar-group">
             <div class="segmented" role="group" aria-label="Preview background">
-              <button id="btn-gh-dark" class="active" aria-label="GitHub Dark"><span><span class="wide">GitHub </span>Dark</span></button>
-              <button id="btn-gh-light" aria-label="GitHub Light"><span><span class="wide">GitHub </span>Light</span></button>
+              <button id="btn-gh-dark" aria-pressed="true" aria-label="GitHub Dark"><span><span class="wide">GitHub </span>Dark</span></button>
+              <button id="btn-gh-light" aria-pressed="false" aria-label="GitHub Light"><span><span class="wide">GitHub </span>Light</span></button>
             </div>
             <button id="btn-share">Share URL</button>
           </div>
           <div class="segmented" role="group" aria-label="Zoom">
             <button id="btn-zoom-out" aria-label="Zoom out">−</button>
-            <span id="zoom-label">100%</span>
+            <span id="zoom-label" role="status" aria-label="Zoom level">100%</span>
             <button id="btn-zoom-in" aria-label="Zoom in">+</button>
             <button id="btn-zoom-reset">Fit</button>
           </div>
         </div>
 
-        <div id="icon-drawer" class="icon-drawer">
+        <div id="icon-drawer" class="icon-drawer" role="region" aria-label="Icon reference">
           <div class="drawer-head">
             <strong>Built-in Inline Vector Icons (click to copy)</strong>
             <button class="quick-btn" id="btn-close-icons">Close</button>
@@ -614,7 +631,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
           <div id="icon-grid" class="icon-grid"></div>
         </div>
 
-        <div id="canvas-stage" class="canvas-stage">
+        <div id="canvas-stage" class="canvas-stage" tabindex="0" role="region" aria-label="Diagram preview">
           <div class="readme-card">
             <div class="readme-label">
               <span>README.md preview</span>
@@ -637,35 +654,35 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
   </div>
 
   <!-- From GitHub Repo Modal -->
-  <div id="repo-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Generate Architecture from GitHub Repository">
+  <dialog id="repo-modal" class="modal" aria-labelledby="repo-modal-title">
     <div class="modal-box">
-      <h2>Generate Animated SVG from Any GitHub Repo</h2>
+      <h2 id="repo-modal-title">Generate Animated SVG from Any GitHub Repo</h2>
       <p>Paste any public GitHub repository URL or <code>owner/repo</code>. wirepulse inspects its structure and manifests (<code>package.json</code>, <code>Dockerfile</code>, <code>requirements.txt</code>, etc.) right in your browser—zero backend, zero auth.</p>
-      <input id="repo-input" class="repo-input" type="text" placeholder="e.g. Rynia/wirepulse or https://github.com/expressjs/express" value="Rynia/wirepulse" />
+      <input id="repo-input" class="repo-input" type="text" aria-label="GitHub repository URL or owner/repo" placeholder="e.g. Rynia/wirepulse or https://github.com/expressjs/express" value="Rynia/wirepulse" />
       <div class="quick-bar">
         <button type="button" class="quick-btn repo-sample" data-repo="Rynia/wirepulse">Rynia/wirepulse</button>
         <button type="button" class="quick-btn repo-sample" data-repo="expressjs/express">expressjs/express</button>
       </div>
-      <div id="repo-error" class="repo-error"></div>
+      <div id="repo-error" class="repo-error" role="alert"></div>
       <div class="modal-actions">
         <button id="btn-repo-cancel">Cancel</button>
         <button id="btn-repo-generate" class="primary">Generate Animated SVG</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <!-- Mermaid Import Modal -->
-  <div id="mermaid-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Import Mermaid Flowchart">
+  <dialog id="mermaid-modal" class="modal" aria-labelledby="mermaid-modal-title">
     <div class="modal-box">
-      <h2>Upgrade Mermaid Flowchart → Animated SVG</h2>
+      <h2 id="mermaid-modal-title">Upgrade Mermaid Flowchart → Animated SVG</h2>
       <p>Paste any Mermaid <code>flowchart</code> or <code>graph</code> below. wirepulse automatically infers developer icons, semantic colors, cluster groups, and animated packet flows.</p>
-      <textarea id="mermaid-input" spellcheck="false"></textarea>
+      <textarea id="mermaid-input" spellcheck="false" aria-label="Mermaid flowchart source"></textarea>
       <div class="modal-actions">
         <button id="btn-mermaid-cancel">Cancel</button>
         <button id="btn-mermaid-convert" class="primary">Convert &amp; Animate</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
@@ -712,6 +729,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     }
     if (BOOT.canSaveToDisk) {
       btnSave.style.display = 'inline-flex';
+      document.querySelector('.topbar').classList.add('can-save');
     }
     mermaidInput.value = BOOT.sampleMermaid;
 
@@ -805,7 +823,8 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         const diagnostics = (data.errors || [])
           .map((e) => 'Line ' + e.line + ': ' + e.message)
           .concat(importWarnings.map((w) => 'Import warning, Mermaid line ' + w.line + ': ' + w.message));
-        errorsPanel.textContent = diagnostics.join(String.fromCharCode(10));
+        const diagnosticText = diagnostics.join(String.fromCharCode(10));
+        if (errorsPanel.textContent !== diagnosticText) errorsPanel.textContent = diagnosticText;
         errorsPanel.style.whiteSpace = 'pre-line';
         errorsPanel.classList.toggle('visible', diagnostics.length > 0);
 
@@ -840,6 +859,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       const nodes = svgEl.querySelectorAll('g.wp-node');
 
       nodes.forEach((g) => {
+        g.addEventListener('touchstart', (ev) => ev.preventDefault(), { passive: false });
         g.addEventListener('pointerdown', (ev) => {
           ev.preventDefault();
           const nodeId = g.getAttribute('data-node-id');
@@ -923,15 +943,15 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     // From GitHub Repo modal
     document.getElementById('btn-from-repo').onclick = () => {
       repoError.classList.remove('visible');
-      repoModal.classList.add('open');
+      repoModal.showModal();
       repoInput.focus();
       repoInput.select();
     };
     document.getElementById('btn-repo-cancel').onclick = () => {
-      repoModal.classList.remove('open');
+      repoModal.close();
     };
     repoModal.addEventListener('click', (e) => {
-      if (e.target === repoModal) repoModal.classList.remove('open');
+      if (e.target === repoModal) repoModal.close();
     });
     document.querySelectorAll('.repo-sample').forEach((btn) => {
       btn.onclick = () => { repoInput.value = btn.getAttribute('data-repo'); };
@@ -948,7 +968,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
           editor.value = res.source;
           importWarnings = [];
           themeSelect.value = '';
-          repoModal.classList.remove('open');
+          repoModal.close();
           await renderNow();
           showToast('Generated architecture for ' + (res.repoFullName || val) + '!');
         }
@@ -967,14 +987,14 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
 
     // Mermaid import modal
     document.getElementById('btn-import-mermaid').onclick = () => {
-      mermaidModal.classList.add('open');
+      mermaidModal.showModal();
       mermaidInput.focus();
     };
     document.getElementById('btn-mermaid-cancel').onclick = () => {
-      mermaidModal.classList.remove('open');
+      mermaidModal.close();
     };
     mermaidModal.addEventListener('click', (e) => {
-      if (e.target === mermaidModal) mermaidModal.classList.remove('open');
+      if (e.target === mermaidModal) mermaidModal.close();
     });
     document.getElementById('btn-mermaid-convert').onclick = async () => {
       // Untrimmed, so warning line numbers match what was pasted.
@@ -985,7 +1005,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         editor.value = converted.source;
         importWarnings = converted.warnings || [];
         themeSelect.value = '';
-        mermaidModal.classList.remove('open');
+        mermaidModal.close();
         await renderNow();
         showToast(
           importWarnings.length
@@ -1005,16 +1025,16 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     btnGhDark.addEventListener('click', () => {
       ghPreviewMode = 'dark';
       canvasStage.classList.remove('gh-light');
-      btnGhDark.classList.add('active');
-      btnGhLight.classList.remove('active');
+      btnGhDark.setAttribute('aria-pressed', 'true');
+      btnGhLight.setAttribute('aria-pressed', 'false');
       renderNow();
     });
 
     btnGhLight.addEventListener('click', () => {
       ghPreviewMode = 'light';
       canvasStage.classList.add('gh-light');
-      btnGhLight.classList.add('active');
-      btnGhDark.classList.remove('active');
+      btnGhLight.setAttribute('aria-pressed', 'true');
+      btnGhDark.setAttribute('aria-pressed', 'false');
       renderNow();
     });
 
@@ -1031,7 +1051,9 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         const natural = Number(svgEl.getAttribute('width')) || available;
         svgContainer.style.width = Math.max(1, Math.min(natural, available) * zoom) + 'px';
       }
-      zoomLabel.textContent = Math.round(zoom * 100) + '%';
+      // Only write on change: this is a live region and applyZoom() runs after every render.
+      const label = Math.round(zoom * 100) + '%';
+      if (zoomLabel.textContent !== label) zoomLabel.textContent = label;
     }
     document.getElementById('btn-zoom-in').onclick = () => { zoom = Math.min(2, zoom + 0.15); applyZoom(); };
     document.getElementById('btn-zoom-out').onclick = () => { zoom = Math.max(0.4, zoom - 0.15); applyZoom(); };
@@ -1052,8 +1074,17 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       editor.value = editor.value.trimEnd() + '\\ngroup cluster1 "Cluster" color=emerald\\n';
       renderNow();
     };
-    document.getElementById('btn-icons').onclick = () => iconDrawer.classList.toggle('open');
-    document.getElementById('btn-close-icons').onclick = () => iconDrawer.classList.remove('open');
+    const btnIcons = document.getElementById('btn-icons');
+    function setIconDrawer(open) {
+      const hadFocus = iconDrawer.contains(document.activeElement);
+      iconDrawer.classList.toggle('open', open);
+      btnIcons.setAttribute('aria-expanded', String(open));
+      // The drawer sits far from its trigger in tab order, so move focus in and back out.
+      if (open) document.getElementById('btn-close-icons').focus();
+      else if (hadFocus) btnIcons.focus();
+    }
+    btnIcons.onclick = () => setIconDrawer(!iconDrawer.classList.contains('open'));
+    document.getElementById('btn-close-icons').onclick = () => setIconDrawer(false);
 
     document.getElementById('btn-share').onclick = () => {
       const encoded = btoa(unescape(encodeURIComponent(editor.value)));
@@ -1132,6 +1163,9 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       if (!copyMenuBtn.contains(e.target) && !copyMenuItems.contains(e.target)) setCopyMenu(false);
     });
     window.addEventListener('resize', placeCopyMenu);
+    document.querySelector('.copy-menu').addEventListener('focusout', (e) => {
+      if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setCopyMenu(false);
+    });
     document.getElementById('btn-copy-md-picture').onclick = () =>
       copySnippet(getPictureSnippet(), 'Copied GitHub README <picture> + Edit link!');
     document.getElementById('btn-copy-md-markdown').onclick = () =>
@@ -1235,9 +1269,9 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     btnSave.addEventListener('click', saveToDisk);
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        repoModal.classList.remove('open');
-        mermaidModal.classList.remove('open');
+        // Open <dialog>s close themselves.
         setCopyMenu(false);
+        if (iconDrawer.classList.contains('open')) setIconDrawer(false);
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && document.activeElement === editor) {
