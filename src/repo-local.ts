@@ -3,7 +3,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import type { RepoSnapshot } from "./repo-analyzer.js";
+import { COMPOSE_FILE_NAMES, type RepoSnapshot } from "./repo-analyzer.js";
 import {
   collectWorkspacePackages,
   describeWorkspaceSource,
@@ -118,7 +118,7 @@ export async function buildLocalSnapshot(
     requirementsText: readOpt("requirements.txt") || readOpt("pyproject.toml"),
     goModText: readOpt("go.mod"),
     cargoTomlText: readOpt("Cargo.toml"),
-    dockerComposeText: readOpt("docker-compose.yml") || readOpt("compose.yml") || readOpt("compose.yaml"),
+    dockerComposeText: COMPOSE_FILE_NAMES.map(readOpt).find((text) => !!text),
     pnpmWorkspaceText: readOpt("pnpm-workspace.yaml"),
   };
 
