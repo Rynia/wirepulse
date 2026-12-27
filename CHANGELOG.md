@@ -9,6 +9,7 @@ All notable changes to `wirepulse` will be documented in this file.
 
 ### Fixed
 - **Studio Interactions (`src/studio-html.ts`):** The Copy README menu is no longer clipped, zoomed diagrams stay fully scrollable, node dragging is accurate at any zoom and works on touch screens, clipboard failures are reported, paused SVG downloads warn, and the WebM export releases its object URL.
+- **MCP Theme Argument (`src/mcp.ts`, #81):** `compile_diagram` matches theme names case-insensitively and returns an error that lists the valid themes when `theme` is unknown or not a string, instead of rendering with another theme.
 
 ### Accessibility
 - **Studio (`src/studio-html.ts`):** Native modal dialogs, labelled fields, `aria-pressed` / `aria-expanded` state, Escape for the icon panel, visible focus, and reduced-motion support. Exported SVGs are unchanged.
