@@ -63,18 +63,21 @@ function parseBool(val: string | undefined): boolean {
   return lower === "true" || lower === "1" || lower === "yes";
 }
 
+type LineToken = { value: string; start: number; end: number; fullyQuoted: boolean };
+
 /**
  * Scan a DSL line, keeping decoded tokens and their original source spans.
  */
 function scanLineTokens(line: string) {
-  const tokens: Array<{ value: string; start: number; end: number }> = [];
+  const tokens: LineToken[] = [];
   let current = "";
   let start = -1;
   let quote: '"' | "'" | null = null;
+  let fullyQuoted = false;
 
   const finishToken = (end: number) => {
     if (start === -1) return;
-    tokens.push({ value: current, start, end });
+    tokens.push({ value: current, start, end, fullyQuoted: fullyQuoted && quote === null });
     current = "";
     start = -1;
   };
@@ -106,10 +109,12 @@ function scanLineTokens(line: string) {
 
     if (start === -1) start = i;
     if (ch === '"' || ch === "'") {
+      fullyQuoted = i === start;
       quote = ch;
       continue;
     }
 
+    fullyQuoted = false;
     current += ch;
   }
 
@@ -117,31 +122,28 @@ function scanLineTokens(line: string) {
   return { tokens, closed: quote === null };
 }
 
-function tokenizeLine(line: string): string[] {
-  return scanLineTokens(line).tokens.map((token) => token.value).filter(Boolean);
-}
-
 function attributeKey(token: string): string | undefined {
   return /^([a-zA-Z_][a-zA-Z0-9_-]*)=/.exec(token)?.[1].toLowerCase();
 }
 
-function splitKeyValues(tokens: string[]): {
-  positionals: string[];
-  attrs: Record<string, string>;
-} {
+function splitKeyValues(tokens: LineToken[], positionalSlots: number) {
   const positionals: string[] = [];
   const attrs: Record<string, string> = {};
+  const keys = new Map<LineToken, string>();
 
   for (const tok of tokens) {
-    const key = attributeKey(tok);
+    // A quoted token can fill an id or label slot. After the label, "at=1,2" still sets coordinates.
+    const slots = attrs.label === undefined ? positionalSlots : positionalSlots - 1;
+    const key = tok.fullyQuoted && positionals.length < slots ? undefined : attributeKey(tok.value);
     if (key !== undefined) {
-      attrs[key] = tok.slice(key.length + 1);
+      keys.set(tok, key);
+      attrs[key] = tok.value.slice(key.length + 1);
     } else {
-      positionals.push(tok);
+      positionals.push(tok.value);
     }
   }
 
-  return { positionals, attrs };
+  return { positionals, attrs, keys };
 }
 
 function isJsonRecord(value: unknown): value is Record<string, unknown> {
@@ -343,14 +345,14 @@ export function parseDiagram(source: string): ParseResult {
       continue;
     }
 
-    const tokens = tokenizeLine(rawLine);
+    const tokens = scanLineTokens(rawLine).tokens.filter((token) => token.value !== "");
     if (tokens.length === 0) continue;
 
-    const head = tokens[0].toLowerCase();
+    const head = tokens[0].value.toLowerCase();
 
     // Group declaration: group <id> ["Label"] [color=cyan]
     if (head === "group") {
-      const { positionals, attrs } = splitKeyValues(tokens.slice(1));
+      const { positionals, attrs } = splitKeyValues(tokens.slice(1), 2);
       const id = positionals[0];
       if (!id) {
         errors.push({ line: lineNum, message: "Group declaration requires an id: group <id> \"Label\"" });
@@ -371,7 +373,7 @@ export function parseDiagram(source: string): ParseResult {
 
     // Node declaration: node <id> ["Label"] [sub="..."] [icon=...] [color=...] [badge="..."] [group=...] [pulse=true] [col=0] [row=1] [at=0,1]
     if (head === "node") {
-      const { positionals, attrs } = splitKeyValues(tokens.slice(1));
+      const { positionals, attrs } = splitKeyValues(tokens.slice(1), 2);
       const id = positionals[0];
       if (!id) {
         errors.push({ line: lineNum, message: "Node declaration requires an id: node <id> \"Label\"" });
@@ -422,12 +424,12 @@ export function parseDiagram(source: string): ParseResult {
     // Edge declaration: <from> -> <to> ["label"] [flow=packet] [speed=fast] [bidir=true] [color=...] [packets=2] [curve=smooth]
     // Also supports: <from> <-> <to> (auto bidir=true) and `edge <from> -> <to>`
     const edgeTokens = head === "edge" ? tokens.slice(1) : tokens;
-    const arrowIdx = edgeTokens.findIndex((t) => t === "->" || t === "<->" || t === "-->" || t === "<-->");
+    const arrowIdx = edgeTokens.findIndex(({ value: t }) => t === "->" || t === "<->" || t === "-->" || t === "<-->");
     if (arrowIdx === 1 && edgeTokens.length >= 3) {
-      const from = edgeTokens[0];
-      const arrow = edgeTokens[1];
-      const to = edgeTokens[2];
-      const { positionals, attrs } = splitKeyValues(edgeTokens.slice(3));
+      const from = edgeTokens[0].value;
+      const arrow = edgeTokens[1].value;
+      const to = edgeTokens[2].value;
+      const { positionals, attrs } = splitKeyValues(edgeTokens.slice(3), 1);
 
       const label = positionals[0] || attrs.label;
       const bidir = arrow.startsWith("<") || parseBool(attrs.bidir);
@@ -489,8 +491,8 @@ export function updateNodeGridInSource(
     const { tokens, closed } = scanLineTokens(line);
     const [head, ...args] = tokens.filter((token) => token.value !== "");
     if (!closed || head?.value.toLowerCase() !== "node") continue;
-    const id = args.find((token) => attributeKey(token.value) === undefined);
-    if (id?.value !== nodeId) continue;
+    const { positionals, keys } = splitKeyValues(args, 2);
+    if (positionals[0] !== nodeId) continue;
 
     let updated = "";
     let end = 0;
@@ -499,7 +501,7 @@ export function updateNodeGridInSource(
     for (const token of tokens) {
       const raw = line.slice(token.start, token.end);
       // Match the parser's decoded keys, but leave non-coordinate spans untouched.
-      const key = attributeKey(token.value);
+      const key = keys.get(token);
       if (key !== "at" && key !== "x" && key !== "y") {
         updated += line.slice(end, token.start);
         if (key === "col" || key === "row") {
