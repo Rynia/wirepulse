@@ -1,0 +1,407 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1586 410" width="1586" height="410" role="img" aria-label="AI Agent Request Cascade" class="wp-root" data-wp-step-x="316" data-wp-step-y="128">
+  <title>AI Agent Request Cascade</title>
+
+  <defs>
+    <pattern id="wp-grid-pattern" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1.1" fill="var(--wp-grid)" />
+    </pattern>
+    <filter id="wp-card-shadow" x="-10%" y="-12%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="var(--wp-shadow)" flood-opacity="1" />
+    </filter>
+    
+    <marker id="wp-arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-cyan)" />
+    </marker>
+    <marker id="wp-arrow-violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-violet)" />
+    </marker>
+    <marker id="wp-arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-emerald)" />
+    </marker>
+    <marker id="wp-arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-amber)" />
+    </marker>
+    <marker id="wp-arrow-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-rose)" />
+    </marker>
+    <marker id="wp-arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-blue)" />
+    </marker>
+    <marker id="wp-arrow-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-orange)" />
+    </marker>
+    <marker id="wp-arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="var(--wp-slate)" />
+    </marker>
+  </defs>
+
+  <style>
+    
+    svg {
+      color-scheme: light dark;
+      --wp-bg: #ffffff;
+      --wp-bg-2: #f8fafc;
+      --wp-grid: rgba(100, 116, 139, 0.20);
+      --wp-card: #ffffff;
+      --wp-border: #cbd5e1;
+      --wp-text: #0f172a;
+      --wp-sub: #475569;
+      --wp-muted: #64748b;
+      --wp-edge: #94a3b8;
+      --wp-label-bg: #ffffff;
+      --wp-label-border: #cbd5e1;
+      --wp-group-bg: rgba(241, 245, 249, 0.72);
+      --wp-group-border: rgba(100, 116, 139, 0.36);
+      --wp-badge-bg: #f1f5f9;
+      --wp-shadow: rgba(15, 23, 42, 0.08);
+      --wp-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif;
+      --wp-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+      --wp-cyan: #0891b2;
+      --wp-cyan-glow: #06b6d4;
+      --wp-cyan-soft: rgba(8,145,178,0.10);
+      --wp-cyan-text: #0e7490;
+      --wp-violet: #7c3aed;
+      --wp-violet-glow: #8b5cf6;
+      --wp-violet-soft: rgba(124,58,237,0.10);
+      --wp-violet-text: #6d28d9;
+      --wp-emerald: #059669;
+      --wp-emerald-glow: #10b981;
+      --wp-emerald-soft: rgba(5,150,105,0.10);
+      --wp-emerald-text: #047857;
+      --wp-amber: #d97706;
+      --wp-amber-glow: #f59e0b;
+      --wp-amber-soft: rgba(217,119,6,0.10);
+      --wp-amber-text: #b45309;
+      --wp-rose: #e11d48;
+      --wp-rose-glow: #f43f5e;
+      --wp-rose-soft: rgba(225,29,72,0.10);
+      --wp-rose-text: #be123c;
+      --wp-blue: #2563eb;
+      --wp-blue-glow: #3b82f6;
+      --wp-blue-soft: rgba(37,99,235,0.10);
+      --wp-blue-text: #1d4ed8;
+      --wp-orange: #ea580c;
+      --wp-orange-glow: #f97316;
+      --wp-orange-soft: rgba(234,88,12,0.10);
+      --wp-orange-text: #c2410c;
+      --wp-slate: #475569;
+      --wp-slate-glow: #64748b;
+      --wp-slate-soft: rgba(71,85,105,0.10);
+      --wp-slate-text: #334155;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --wp-bg: #0b1120;
+      --wp-bg-2: #0f172a;
+      --wp-grid: rgba(148, 163, 184, 0.16);
+      --wp-card: #111827;
+      --wp-border: #1e293b;
+      --wp-text: #f1f5f9;
+      --wp-sub: #94a3b8;
+      --wp-muted: #64748b;
+      --wp-edge: #334155;
+      --wp-label-bg: #0f172a;
+      --wp-label-border: #1e293b;
+      --wp-group-bg: rgba(30, 41, 59, 0.28);
+      --wp-group-border: rgba(148, 163, 184, 0.26);
+      --wp-badge-bg: rgba(15, 23, 42, 0.85);
+      --wp-shadow: rgba(0, 0, 0, 0.45);
+      --wp-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif;
+      --wp-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+      --wp-cyan: #22d3ee;
+      --wp-cyan-glow: #06b6d4;
+      --wp-cyan-soft: rgba(34,211,238,0.13);
+      --wp-cyan-text: #67e8f9;
+      --wp-violet: #a78bfa;
+      --wp-violet-glow: #8b5cf6;
+      --wp-violet-soft: rgba(167,139,250,0.14);
+      --wp-violet-text: #c4b5fd;
+      --wp-emerald: #34d399;
+      --wp-emerald-glow: #10b981;
+      --wp-emerald-soft: rgba(52,211,153,0.13);
+      --wp-emerald-text: #6ee7b7;
+      --wp-amber: #fbbf24;
+      --wp-amber-glow: #f59e0b;
+      --wp-amber-soft: rgba(251,191,36,0.13);
+      --wp-amber-text: #fde68a;
+      --wp-rose: #fb7185;
+      --wp-rose-glow: #f43f5e;
+      --wp-rose-soft: rgba(251,113,133,0.14);
+      --wp-rose-text: #fda4af;
+      --wp-blue: #60a5fa;
+      --wp-blue-glow: #3b82f6;
+      --wp-blue-soft: rgba(96,165,250,0.14);
+      --wp-blue-text: #93c5fd;
+      --wp-orange: #fb923c;
+      --wp-orange-glow: #f97316;
+      --wp-orange-soft: rgba(251,146,60,0.14);
+      --wp-orange-text: #fdba74;
+      --wp-slate: #94a3b8;
+      --wp-slate-glow: #64748b;
+      --wp-slate-soft: rgba(148,163,184,0.14);
+      --wp-slate-text: #cbd5e1;
+      }
+    }
+
+    .wp-root {
+      font-family: var(--wp-font);
+    }
+    .wp-title {
+      font-size: 18px;
+      font-weight: 700;
+      fill: var(--wp-text);
+      letter-spacing: -0.02em;
+    }
+    .wp-subtitle {
+      font-size: 12.5px;
+      font-weight: 400;
+      fill: var(--wp-sub);
+    }
+    .wp-group-rect {
+      fill: var(--wp-group-bg);
+      stroke-width: 1.25;
+      stroke-dasharray: 5 5;
+    }
+    .wp-group-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .wp-node-card {
+      fill: var(--wp-card);
+      stroke: var(--wp-border);
+      stroke-width: 1.25;
+      filter: url(#wp-card-shadow);
+    }
+    .wp-node-title {
+      font-size: 13.5px;
+      font-weight: 650;
+      fill: var(--wp-text);
+      letter-spacing: -0.01em;
+    }
+    .wp-node-sub {
+      font-size: 11px;
+      font-weight: 400;
+      fill: var(--wp-sub);
+    }
+    .wp-node-badge-text {
+      font-family: var(--wp-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+    }
+    .wp-edge-base {
+      fill: none;
+      stroke: var(--wp-edge);
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      opacity: 0.65;
+    }
+    .wp-edge-label-bg {
+      fill: var(--wp-label-bg);
+      stroke: var(--wp-label-border);
+      stroke-width: 1;
+    }
+    .wp-edge-label-text {
+      font-family: var(--wp-mono);
+      font-size: 10px;
+      font-weight: 500;
+      fill: var(--wp-sub);
+    }
+    .wp-watermark {
+      font-family: var(--wp-mono);
+      font-size: 10px;
+      fill: var(--wp-muted);
+      opacity: 0.7;
+    }
+
+.wp-m{display:none;fill:none;stroke-linecap:round}
+.wp-m-l0{stroke-width:2.8;stroke-opacity:0.15;stroke-dasharray:18 104;stroke-dashoffset:20}
+.wp-m-l1{stroke-width:2.8;stroke-opacity:0.45;stroke-dasharray:9 113;stroke-dashoffset:11}
+.wp-m-l2{stroke-width:3.5;stroke-opacity:1;stroke-dasharray:3 119;stroke-dashoffset:5}
+@keyframes wp-m-k0{0%{stroke-dashoffset:142}20%,100%{stroke-dashoffset:20}}
+@keyframes wp-m-k1{0%{stroke-dashoffset:133}20%,100%{stroke-dashoffset:11}}
+@keyframes wp-m-k2{0%{stroke-dashoffset:127}20%,100%{stroke-dashoffset:5}}
+@keyframes wp-m-k3{0%,20%{stroke-dashoffset:142}40%,100%{stroke-dashoffset:20}}
+@keyframes wp-m-k4{0%,20%{stroke-dashoffset:133}40%,100%{stroke-dashoffset:11}}
+@keyframes wp-m-k5{0%,20%{stroke-dashoffset:127}40%,100%{stroke-dashoffset:5}}
+@keyframes wp-m-k6{0%,40%{stroke-dashoffset:142}60%,100%{stroke-dashoffset:20}}
+@keyframes wp-m-k7{0%,40%{stroke-dashoffset:133}60%,100%{stroke-dashoffset:11}}
+@keyframes wp-m-k8{0%,40%{stroke-dashoffset:127}60%,100%{stroke-dashoffset:5}}
+@keyframes wp-m-k9{0%,60%{stroke-dashoffset:142}80%,100%{stroke-dashoffset:20}}
+@keyframes wp-m-k10{0%,60%{stroke-dashoffset:133}80%,100%{stroke-dashoffset:11}}
+@keyframes wp-m-k11{0%,60%{stroke-dashoffset:127}80%,100%{stroke-dashoffset:5}}
+@media (prefers-reduced-motion: no-preference){
+.wp-m{display:inline;animation:2s linear infinite}
+.wp-m-k0{animation-name:wp-m-k0}
+.wp-m-k1{animation-name:wp-m-k1}
+.wp-m-k2{animation-name:wp-m-k2}
+.wp-m-k3{animation-name:wp-m-k3}
+.wp-m-k4{animation-name:wp-m-k4}
+.wp-m-k5{animation-name:wp-m-k5}
+.wp-m-k6{animation-name:wp-m-k6}
+.wp-m-k7{animation-name:wp-m-k7}
+.wp-m-k8{animation-name:wp-m-k8}
+.wp-m-k9{animation-name:wp-m-k9}
+.wp-m-k10{animation-name:wp-m-k10}
+.wp-m-k11{animation-name:wp-m-k11}
+}
+.wp-led-ring{transform-box:fill-box;transform-origin:center}
+@keyframes wp-ping{0%{transform:scale(1);opacity:0.75}75%,100%{transform:scale(2.4);opacity:0}}
+@keyframes wp-breathe{0%,100%{opacity:1}50%{opacity:0.38}}
+@media (prefers-reduced-motion: no-preference){
+.wp-led-ring{animation:wp-ping 2.2s cubic-bezier(0,0,0.2,1) infinite}
+.wp-live-dot{animation:wp-breathe 2s ease-in-out infinite}
+.wp-m,.wp-led-ring,.wp-live-dot{animation-play-state:running}
+}
+  </style>
+  <!-- Background -->
+  <rect x="0.75" y="0.75" width="1584.5" height="408.5" rx="16" fill="var(--wp-bg)" stroke="var(--wp-border)" stroke-width="1.25" />
+  <rect x="1" y="1" width="1584" height="408" rx="16" fill="url(#wp-grid-pattern)" />
+  <!-- Header -->
+  <g class="wp-header">
+    <text x="28" y="38" class="wp-title">AI Agent Request Cascade</text>
+    <text x="28" y="57" class="wp-subtitle">One prompt, followed stage by stage from the user to a grounded answer</text>
+    <g transform="translate(1490, 24)">
+      <rect x="0" y="0" width="68" height="22" rx="11" fill="var(--wp-emerald-soft)" stroke="var(--wp-emerald)" stroke-width="0.9" stroke-opacity="0.5" />
+      <circle cx="14" cy="11" r="3.5" fill="var(--wp-emerald)" class="wp-live-dot" />
+      <text x="24" y="14.5" font-family="var(--wp-mono)" font-size="9.5" font-weight="700" fill="var(--wp-emerald-text)" letter-spacing="0.06em">LIVE</text>
+    </g>
+    <line x1="24" y1="72" x2="1562" y2="72" stroke="var(--wp-border)" stroke-width="1" opacity="0.8" />
+  </g>
+  <!-- Groups -->
+  <g class="wp-group" data-group-id="runtime">
+    <rect x="680" y="172" width="248" height="130" rx="14" class="wp-group-rect" stroke="var(--wp-violet)" stroke-opacity="0.42" />
+    <rect x="694" y="162" width="114" height="20" rx="6" fill="var(--wp-bg)" stroke="var(--wp-violet)" stroke-width="1" stroke-opacity="0.5" />
+    <text x="751" y="175.5" text-anchor="middle" class="wp-group-label" fill="var(--wp-violet-text)">Agent Runtime</text>
+  </g>
+  <g class="wp-group" data-group-id="context">
+    <rect x="996" y="108" width="248" height="258" rx="14" class="wp-group-rect" stroke="var(--wp-emerald)" stroke-opacity="0.42" />
+    <rect x="1010" y="98" width="128" height="20" rx="6" fill="var(--wp-bg)" stroke="var(--wp-emerald)" stroke-width="1" stroke-opacity="0.5" />
+    <text x="1074" y="111.5" text-anchor="middle" class="wp-group-label" fill="var(--wp-emerald-text)">Context &amp; Tools</text>
+  </g>
+  <!-- Edges & Animated Packets -->
+  <g class="wp-edge" data-edge-id="edge-0">
+    <path id="wp-path-0" d="M 274 244 C 326 244, 334 244, 386 244" class="wp-edge-base" marker-end="url(#wp-arrow-cyan)" />
+    <path d="M 274 244 C 326 244, 334 244, 386 244" fill="none" stroke="var(--wp-cyan)" stroke-width="1.6" opacity="0.42" />
+    <path d="M 274 244 C 326 244, 334 244, 386 244" pathLength="100" class="wp-m wp-m-l0 wp-m-k0" stroke="var(--wp-cyan)" />
+    <path d="M 274 244 C 326 244, 334 244, 386 244" pathLength="100" class="wp-m wp-m-l1 wp-m-k1" stroke="var(--wp-cyan)" />
+    <path d="M 274 244 C 326 244, 334 244, 386 244" pathLength="100" class="wp-m wp-m-l2 wp-m-k2" stroke="var(--wp-cyan)" />
+  </g>
+  <g class="wp-edge" data-edge-id="edge-1">
+    <path id="wp-path-1" d="M 590 244 C 642 244, 650 244, 702 244" class="wp-edge-base" marker-end="url(#wp-arrow-blue)" />
+    <path d="M 590 244 C 642 244, 650 244, 702 244" fill="none" stroke="var(--wp-blue)" stroke-width="1.6" opacity="0.42" />
+    <path d="M 590 244 C 642 244, 650 244, 702 244" pathLength="100" class="wp-m wp-m-l0 wp-m-k3" stroke="var(--wp-blue)" />
+    <path d="M 590 244 C 642 244, 650 244, 702 244" pathLength="100" class="wp-m wp-m-l1 wp-m-k4" stroke="var(--wp-blue)" />
+    <path d="M 590 244 C 642 244, 650 244, 702 244" pathLength="100" class="wp-m wp-m-l2 wp-m-k5" stroke="var(--wp-blue)" />
+  </g>
+  <g class="wp-edge" data-edge-id="edge-2">
+    <path id="wp-path-2" d="M 906 233 C 958 233, 966 180, 1018 180" class="wp-edge-base" marker-end="url(#wp-arrow-amber)" />
+    <path d="M 906 233 C 958 233, 966 180, 1018 180" fill="none" stroke="var(--wp-amber)" stroke-width="1.6" opacity="0.42" />
+    <path d="M 906 233 C 958 233, 966 180, 1018 180" pathLength="100" class="wp-m wp-m-l0 wp-m-k6" stroke="var(--wp-amber)" />
+    <path d="M 906 233 C 958 233, 966 180, 1018 180" pathLength="100" class="wp-m wp-m-l1 wp-m-k7" stroke="var(--wp-amber)" />
+    <path d="M 906 233 C 958 233, 966 180, 1018 180" pathLength="100" class="wp-m wp-m-l2 wp-m-k8" stroke="var(--wp-amber)" />
+  </g>
+  <g class="wp-edge" data-edge-id="edge-3">
+    <path id="wp-path-3" d="M 906 255 C 958 255, 966 308, 1018 308" class="wp-edge-base" marker-end="url(#wp-arrow-emerald)" />
+    <path d="M 906 255 C 958 255, 966 308, 1018 308" fill="none" stroke="var(--wp-emerald)" stroke-width="1.6" opacity="0.42" />
+    <path d="M 906 255 C 958 255, 966 308, 1018 308" pathLength="100" class="wp-m wp-m-l0 wp-m-k6" stroke="var(--wp-emerald)" />
+    <path d="M 906 255 C 958 255, 966 308, 1018 308" pathLength="100" class="wp-m wp-m-l1 wp-m-k7" stroke="var(--wp-emerald)" />
+    <path d="M 906 255 C 958 255, 966 308, 1018 308" pathLength="100" class="wp-m wp-m-l2 wp-m-k8" stroke="var(--wp-emerald)" />
+  </g>
+  <g class="wp-edge" data-edge-id="edge-4">
+    <path id="wp-path-4" d="M 1222 180 C 1274 180, 1282 233, 1334 233" class="wp-edge-base" marker-end="url(#wp-arrow-amber)" />
+    <path d="M 1222 180 C 1274 180, 1282 233, 1334 233" fill="none" stroke="var(--wp-amber)" stroke-width="1.6" opacity="0.42" />
+    <path d="M 1222 180 C 1274 180, 1282 233, 1334 233" pathLength="100" class="wp-m wp-m-l0 wp-m-k9" stroke="var(--wp-amber)" />
+    <path d="M 1222 180 C 1274 180, 1282 233, 1334 233" pathLength="100" class="wp-m wp-m-l1 wp-m-k10" stroke="var(--wp-amber)" />
+    <path d="M 1222 180 C 1274 180, 1282 233, 1334 233" pathLength="100" class="wp-m wp-m-l2 wp-m-k11" stroke="var(--wp-amber)" />
+  </g>
+  <g class="wp-edge" data-edge-id="edge-5">
+    <path id="wp-path-5" d="M 1222 308 C 1274 308, 1282 255, 1334 255" class="wp-edge-base" marker-end="url(#wp-arrow-emerald)" />
+    <path d="M 1222 308 C 1274 308, 1282 255, 1334 255" fill="none" stroke="var(--wp-emerald)" stroke-width="1.6" opacity="0.42" />
+    <path d="M 1222 308 C 1274 308, 1282 255, 1334 255" pathLength="100" class="wp-m wp-m-l0 wp-m-k9" stroke="var(--wp-emerald)" />
+    <path d="M 1222 308 C 1274 308, 1282 255, 1334 255" pathLength="100" class="wp-m wp-m-l1 wp-m-k10" stroke="var(--wp-emerald)" />
+    <path d="M 1222 308 C 1274 308, 1282 255, 1334 255" pathLength="100" class="wp-m wp-m-l2 wp-m-k11" stroke="var(--wp-emerald)" />
+  </g>
+  <!-- Nodes -->
+  <g class="wp-node" data-node-id="user" data-col="0" data-row="0">
+    <rect x="70" y="206" width="204" height="76" rx="12" class="wp-node-card" />
+    <rect x="70" y="218" width="3.5" height="52" rx="1.75" fill="var(--wp-cyan)" />
+    <rect x="84" y="223" width="40" height="40" rx="10" fill="var(--wp-cyan-soft)" stroke="var(--wp-cyan)" stroke-width="1" stroke-opacity="0.38" />
+    <g transform="translate(92, 231)" fill="none" stroke="var(--wp-cyan)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/>
+    </g>
+    <text x="134" y="240" class="wp-node-title">User</text>
+    <text x="134" y="258" class="wp-node-sub">Chat / IDE</text>
+    
+    
+    <circle cx="260" cy="268" r="3.2" fill="var(--wp-cyan)" opacity="0.35" class="wp-led-ring" />
+    <circle cx="260" cy="268" r="3.2" fill="var(--wp-cyan)" />
+  </g>
+  <g class="wp-node" data-node-id="api" data-col="1" data-row="0">
+    <rect x="386" y="206" width="204" height="76" rx="12" class="wp-node-card" />
+    <rect x="386" y="218" width="3.5" height="52" rx="1.75" fill="var(--wp-blue)" />
+    <rect x="400" y="223" width="40" height="40" rx="10" fill="var(--wp-blue-soft)" stroke="var(--wp-blue)" stroke-width="1" stroke-opacity="0.38" />
+    <g transform="translate(408, 231)" fill="none" stroke="var(--wp-blue)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"/><polyline points="9 12 11 14 15 10"/>
+    </g>
+    <text x="450" y="240" class="wp-node-title">API Gateway</text>
+    <text x="450" y="258" class="wp-node-sub">Auth · Routing</text>
+    
+    
+  </g>
+  <g class="wp-node" data-node-id="agent" data-col="2" data-row="0">
+    <rect x="702" y="206" width="204" height="76" rx="12" class="wp-node-card" />
+    <rect x="702" y="218" width="3.5" height="52" rx="1.75" fill="var(--wp-violet)" />
+    <rect x="716" y="223" width="40" height="40" rx="10" fill="var(--wp-violet-soft)" stroke="var(--wp-violet)" stroke-width="1" stroke-opacity="0.38" />
+    <g transform="translate(724, 231)" fill="none" stroke="var(--wp-violet)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.7L12 16l-1.8-4.8L5.5 9.5l4.7-1.7L12 3z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"/>
+    </g>
+    <text x="766" y="240" class="wp-node-title">AI Agent</text>
+    <text x="766" y="258" class="wp-node-sub">Plan + Act</text>
+    
+    <rect x="856" y="197" width="38" height="18" rx="6" fill="var(--wp-bg)" stroke="var(--wp-violet)" stroke-width="0.9" stroke-opacity="0.6" />
+    <text x="875" y="209.2" text-anchor="middle" class="wp-node-badge-text" fill="var(--wp-violet-text)">LLM</text>
+    
+    <circle cx="892" cy="268" r="3.2" fill="var(--wp-violet)" opacity="0.35" class="wp-led-ring" />
+    <circle cx="892" cy="268" r="3.2" fill="var(--wp-violet)" />
+  </g>
+  <g class="wp-node" data-node-id="memory" data-col="3" data-row="0">
+    <rect x="1018" y="142" width="204" height="76" rx="12" class="wp-node-card" />
+    <rect x="1018" y="154" width="3.5" height="52" rx="1.75" fill="var(--wp-amber)" />
+    <rect x="1032" y="159" width="40" height="40" rx="10" fill="var(--wp-amber-soft)" stroke="var(--wp-amber)" stroke-width="1" stroke-opacity="0.38" />
+    <g transform="translate(1040, 167)" fill="none" stroke="var(--wp-amber)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6"/><path d="M4 12v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/>
+    </g>
+    <text x="1082" y="176" class="wp-node-title">Vector Memory</text>
+    <text x="1082" y="194" class="wp-node-sub">Top matches</text>
+    
+    
+  </g>
+  <g class="wp-node" data-node-id="tools" data-col="3" data-row="1">
+    <rect x="1018" y="270" width="204" height="76" rx="12" class="wp-node-card" />
+    <rect x="1018" y="282" width="3.5" height="52" rx="1.75" fill="var(--wp-emerald)" />
+    <rect x="1032" y="287" width="40" height="40" rx="10" fill="var(--wp-emerald-soft)" stroke="var(--wp-emerald)" stroke-width="1" stroke-opacity="0.38" />
+    <g transform="translate(1040, 295)" fill="none" stroke="var(--wp-emerald)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 22v-5"/><path d="M9 8V3"/><path d="M15 8V3"/><path d="M6 8h12v4a6 6 0 0 1-12 0V8z"/>
+    </g>
+    <text x="1082" y="304" class="wp-node-title">MCP Tools</text>
+    <text x="1082" y="322" class="wp-node-sub">JSON-RPC 2.0</text>
+    
+    
+  </g>
+  <g class="wp-node" data-node-id="answer" data-col="4" data-row="0">
+    <rect x="1334" y="206" width="204" height="76" rx="12" class="wp-node-card" />
+    <rect x="1334" y="218" width="3.5" height="52" rx="1.75" fill="var(--wp-rose)" />
+    <rect x="1348" y="223" width="40" height="40" rx="10" fill="var(--wp-rose-soft)" stroke="var(--wp-rose)" stroke-width="1" stroke-opacity="0.38" />
+    <g transform="translate(1356, 231)" fill="none" stroke="var(--wp-rose)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9"/><polyline points="8.5 12.5 11 15 16 9.5"/>
+    </g>
+    <text x="1398" y="240" class="wp-node-title">Answer</text>
+    <text x="1398" y="258" class="wp-node-sub">Grounded output</text>
+    
+    
+  </g>
+<text x="1568" y="396" text-anchor="end" class="wp-watermark">wirepulse</text>
+<!-- wirepulse:source:base64 dGl0bGU6IEFJIEFnZW50IFJlcXVlc3QgQ2FzY2FkZQpzdWJ0aXRsZTogT25lIHByb21wdCwgZm9sbG93ZWQgc3RhZ2UgYnkgc3RhZ2UgZnJvbSB0aGUgdXNlciB0byBhIGdyb3VuZGVkIGFuc3dlcgp0aGVtZTogYXV0bwpkaXJlY3Rpb246IExSCm1vdGlvbjogY2FzY2FkZQpmbG93OiBjb21ldApzcGVlZDogbm9ybWFsCgpncm91cCBydW50aW1lICJBZ2VudCBSdW50aW1lIiBjb2xvcj12aW9sZXQKZ3JvdXAgY29udGV4dCAiQ29udGV4dCAmIFRvb2xzIiBjb2xvcj1lbWVyYWxkCgpub2RlIHVzZXIgIlVzZXIiIHN1Yj0iQ2hhdCAvIElERSIgaWNvbj11c2VyIGNvbG9yPWN5YW4gcHVsc2U9dHJ1ZQpub2RlIGFwaSAiQVBJIEdhdGV3YXkiIHN1Yj0iQXV0aCDCtyBSb3V0aW5nIiBpY29uPXNoaWVsZCBjb2xvcj1ibHVlCm5vZGUgYWdlbnQgIkFJIEFnZW50IiBzdWI9IlBsYW4gKyBBY3QiIGljb249c3BhcmtsZXMgY29sb3I9dmlvbGV0IGJhZGdlPSJMTE0iIGdyb3VwPXJ1bnRpbWUgcHVsc2U9dHJ1ZQpub2RlIG1lbW9yeSAiVmVjdG9yIE1lbW9yeSIgc3ViPSJUb3AgbWF0Y2hlcyIgaWNvbj1kYXRhYmFzZSBjb2xvcj1hbWJlciBncm91cD1jb250ZXh0Cm5vZGUgdG9vbHMgIk1DUCBUb29scyIgc3ViPSJKU09OLVJQQyAyLjAiIGljb249cGx1ZyBjb2xvcj1lbWVyYWxkIGdyb3VwPWNvbnRleHQKbm9kZSBhbnN3ZXIgIkFuc3dlciIgc3ViPSJHcm91bmRlZCBvdXRwdXQiIGljb249Y2hlY2sgY29sb3I9cm9zZQoKdXNlciAtPiBhcGkgY29sb3I9Y3lhbgphcGkgLT4gYWdlbnQgY29sb3I9Ymx1ZQphZ2VudCAtPiBtZW1vcnkgY29sb3I9YW1iZXIKYWdlbnQgLT4gdG9vbHMgY29sb3I9ZW1lcmFsZAptZW1vcnkgLT4gYW5zd2VyIGNvbG9yPWFtYmVyCnRvb2xzIC0+IGFuc3dlciBjb2xvcj1lbWVyYWxkCg== -->
+</svg>

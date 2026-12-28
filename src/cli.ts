@@ -98,6 +98,10 @@ function defaultOutPath(inputPath: string): string {
   return path.join(parsed.dir, `${parsed.name}.svg`);
 }
 
+function printMotionWarnings(warnings: string[]): void {
+  for (const message of warnings) console.error(`${fmt("33", "Warn (motion):")} ${message}`);
+}
+
 function buildOnce(
   inputPath: string,
   outPath: string,
@@ -139,6 +143,8 @@ function buildOnce(
     for (const err of lightRes.errors) {
       console.error(`${fmt("33", `Warn (line ${err.line}):`)} ${err.message}`);
     }
+    // Motion limits do not depend on the theme, so one build speaks for both.
+    printMotionWarnings(lightRes.warnings);
 
     fs.writeFileSync(lightPath, lightRes.svg, "utf8");
     fs.writeFileSync(darkPath, darkRes.svg, "utf8");
@@ -169,6 +175,7 @@ function buildOnce(
   for (const err of res.errors) {
     console.error(`${fmt("33", `Warn (line ${err.line}):`)} ${err.message}`);
   }
+  printMotionWarnings(res.warnings);
 
   fs.writeFileSync(outPath, res.svg, "utf8");
 

@@ -1,0 +1,15 @@
+{
+  "template:ai-agent-mcp": "c7070986088e5e08254d8001991ce832d99160ee21fc8a914537c53f6a88849e",
+  "template:microservices-kafka": "2648b5b92410b29ef944d8f82c094cf54aac3efce6b8900aab72815ba4ad060e",
+  "template:gitops-cicd": "3923e214284e7f109d6157a4ed0cee687be9e8d641585baa29d26ed614c90fbb",
+  "template:rag": "4baee8c2be86ae3627aa20879e9efb4b5ae8aa964bcb891e9d3cf8926924fbab",
+  "template:rag-pipeline": "20ab26c4d2ebf7dee467c8af217b7767371013bdf9488e85c63d18cf8f1c50f8",
+  "template:oauth-edge": "2320e3dc104d904c5afaea469f039e6f2683ba513e1a1e6d280308c7e8d52eb0",
+  "template:realtime-payments": "98c09bbb0a7f659761bfc719c65404320bb82eafa6742c211f94060243bbec91",
+  "template:fastapi": "45b5c2211f5b84e44f8e3384c8a0c9726ab0a775a441b3cb53dfc34f95bd15c2",
+  "examples/ai-agent-mcp.wp": "c7070986088e5e08254d8001991ce832d99160ee21fc8a914537c53f6a88849e",
+  "examples/hero.wp": "e977d97f188fa9c777b773486090c6a97d3d4a081f559e54aeaca0fb8bca6b83",
+  "examples/microservices-kafka.wp": "2648b5b92410b29ef944d8f82c094cf54aac3efce6b8900aab72815ba4ad060e",
+  "examples/rag-pipeline.wp": "20ab26c4d2ebf7dee467c8af217b7767371013bdf9488e85c63d18cf8f1c50f8",
+  "examples/sequence.wp": "f98b7d7e03b6e918f6edb49f3aab0a3f340249ce1f84d8d828b7ad4882e52908"
+}

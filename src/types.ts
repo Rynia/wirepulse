@@ -22,7 +22,10 @@ export type AccentColor =
   | "orange"
   | "slate";
 
-export type FlowStyle = "packet" | "dash" | "pulse" | "solid";
+/** A `comet` edge turns the motion engine on for its whole diagram. */
+export type FlowStyle = "packet" | "dash" | "pulse" | "comet" | "solid";
+/** When edges animate: all at once, or stage by stage in data-flow order. */
+export type MotionMode = "parallel" | "cascade";
 export type FlowSpeed = "slow" | "normal" | "fast";
 export type LayoutDirection = "LR" | "TB";
 export type LayoutMode = "architecture" | "sequence";
@@ -69,6 +72,10 @@ export interface DiagramSpec {
   theme: ThemeName;
   direction: LayoutDirection;
   speed: FlowSpeed;
+  /** Setting `motion` or `flow` turns the motion engine on; `parallel` if only `flow` is set. */
+  motion?: MotionMode;
+  /** Default flow for edges without their own. The parser has already applied it to `edges`. */
+  flow?: FlowStyle;
   groups: DiagramGroup[];
   nodes: DiagramNode[];
   edges: DiagramEdge[];

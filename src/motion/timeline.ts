@@ -38,6 +38,12 @@ export interface MotionTimelineOptions {
   readonly mode?: MotionMode;
   /** Diagram-wide speed; an edge's own `speed` wins. Default `normal`. */
   readonly speed?: MotionSpeed;
+  /** Cascade in declaration order instead of data-flow order; see `scheduleMotion`. */
+  readonly sequential?: boolean;
+  /** Edges that never move (`solid`) still order the flow, but get no slot and no time. */
+  readonly animates?: (edgeIndex: number) => boolean;
+  /** Merge neighbouring stages until at most this many are left. */
+  readonly maxStages?: number;
 }
 
 /**
@@ -45,12 +51,16 @@ export interface MotionTimelineOptions {
  * the next stage starts when the slowest of them has finished.
  */
 export function buildMotionTimeline(graph: MotionGraph, options: MotionTimelineOptions = {}): MotionTimeline {
-  const { mode = "cascade", speed = "normal" } = options;
+  const { mode = "cascade", speed = "normal", sequential, animates, maxStages = Infinity } = options;
   const table = mode === "cascade" ? CASCADE_MS : PARALLEL_MS;
   const defaultMs = durationOf(table, speed);
 
   let cursor = 0;
-  const planned = scheduleMotion(graph, mode).stages.map((slots) => {
+  const scheduled = scheduleMotion(graph, mode, sequential).stages;
+  const active = animates
+    ? scheduled.map((slots) => slots.filter((slot) => animates(slot.edgeIndex))).filter((slots) => slots.length > 0)
+    : scheduled;
+  const planned = mergeStages(active, maxStages).map((slots) => {
     const startMs = cursor;
     const timed = slots.map((slot) => {
       const edgeSpeed = graph.edges[slot.edgeIndex].speed;
@@ -81,6 +91,17 @@ export function buildMotionTimeline(graph: MotionGraph, options: MotionTimelineO
       slots: timed.map((entry) => ({ ...entry.slot, ...window(startMs, entry.endMs) })),
     })),
   };
+}
+
+/** Spreads the stages evenly over `max` buckets, keeping their order. */
+function mergeStages(
+  stages: readonly (readonly MotionSlot[])[],
+  max: number
+): readonly (readonly MotionSlot[])[] {
+  if (stages.length <= max) return stages;
+  const merged: MotionSlot[][] = Array.from({ length: max }, () => []);
+  stages.forEach((slots, i) => merged[Math.floor((i * max) / stages.length)].push(...slots));
+  return merged;
 }
 
 function durationOf(table: Readonly<Record<MotionSpeed, number>>, speed: MotionSpeed): number {

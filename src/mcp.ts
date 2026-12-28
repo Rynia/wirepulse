@@ -238,6 +238,7 @@ export function handleMcpRequest(req: JsonRpcRequest): JsonRpcResponse | null {
                 bytes: Buffer.byteLength(res.svg, "utf8"),
                 cspSafe: res.validation.githubSafe,
                 parseErrors: res.errors,
+                ...(res.warnings.length > 0 ? { warnings: res.warnings } : {}),
               },
               null,
               2

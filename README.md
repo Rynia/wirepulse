@@ -215,7 +215,11 @@ Built-in community palettes include [Catppuccin Mocha](https://catppuccin.com/pa
 
 - **Automatic Layered Layout:** Omit coordinates and `wirepulse` computes a clean topological layout with barycenter crossing minimization. Override any node with `col=1 row=2` (or drag it in Studio!).
 - **Sequence Layout:** Set `mode: sequence` to lay out actors from left to right in node declaration order and messages from top to bottom in edge declaration order. Lifelines and horizontal arrows show request/response flows, including self-messages. See the example below.
-- **Flow Types:** `flow=packet` (glowing moving data packets), `flow=dash` (flowing dashed wire), `flow=pulse` (traveling light wave), `flow=solid` (clean static wire).
+- **Flow Types:** `flow=packet` (glowing moving data packets), `flow=dash` (flowing dashed wire), `flow=pulse` (traveling light wave), `flow=comet` (bright head with a fading trail), `flow=solid` (clean static wire).
+- **Motion Engine:** Add `motion: cascade` to play edges stage by stage in data-flow order, or `motion: parallel` to play them all at once. A global `flow: packet|pulse|comet|dash|solid` sets the default for every edge and `speed: slow|normal|fast` the pace; an edge's own `flow=` and `speed=` always win. A single `flow=comet` edge also turns the engine on for its diagram. Edges on a cycle share one stage, and sequence diagrams follow message order. Diagrams that use none of these render exactly as before. Above 64 comet edges, comets get simpler; above 128 animated edges or 32 KiB of motion CSS, the SVG is static. The example below is [`ai-agent-cascade.wp`](examples/ai-agent-cascade.wp).
+
+  ![AI Agent Cascade](./examples/ai-agent-cascade.svg)
+
 - **Bidirectional Wires:** Use `<->` (or `bidir=true`) for two-way arrowheads and reverse-direction return packets.
 - **Themes:** `auto` (adapts seamlessly to GitHub Light & Dark via `@media (prefers-color-scheme: dark)`), `midnight`, `linear`, `blueprint`, `terminal`, `paper`, `catppuccin`, `nord`, `gruvbox`, `solarized`, `dracula`, `tokyo-night`.
 - **Accents:** `cyan`, `violet`, `emerald`, `amber`, `rose`, `blue`, `orange`, `slate`.

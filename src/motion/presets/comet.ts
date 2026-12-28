@@ -5,9 +5,9 @@ import type { MotionPreset } from "../types.js";
 export const comet: MotionPreset = {
   id: "comet",
   label: "Comet",
-  layers: ({ strokeWidth, direction }) => [
-    { length: 3, width: strokeWidth * 1.25, opacity: 1, offset: alignHead(3, direction) },
-    { length: 9, width: strokeWidth, opacity: 0.45, offset: alignHead(9, direction) },
-    { length: 18, width: strokeWidth, opacity: 0.15, offset: alignHead(18, direction) },
+  layers: ({ strokeWidth }) => [
+    { length: 3, width: strokeWidth * 1.25, opacity: 1, offset: alignHead(3) },
+    { length: 9, width: strokeWidth, opacity: 0.45, offset: alignHead(9) },
+    { length: 18, width: strokeWidth, opacity: 0.15, offset: alignHead(18) },
   ],
 };

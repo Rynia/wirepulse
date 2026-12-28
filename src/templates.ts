@@ -6,6 +6,37 @@ export interface DiagramTemplate {
 }
 
 export const TEMPLATES: DiagramTemplate[] = [
+  // First, so Studio opens with it.
+  {
+    id: "ai-agent-cascade",
+    name: "AI Agent Cascade (Motion)",
+    description: "Comet + cascade showcase: a prompt fans out to memory and tools, then joins in one answer",
+    source: `title: AI Agent Request Cascade
+subtitle: One prompt, followed stage by stage from the user to a grounded answer
+theme: auto
+direction: LR
+motion: cascade
+flow: comet
+speed: normal
+
+group runtime "Agent Runtime" color=violet
+group context "Context & Tools" color=emerald
+
+node user "User" sub="Chat / IDE" icon=user color=cyan pulse=true
+node api "API Gateway" sub="Auth · Routing" icon=shield color=blue
+node agent "AI Agent" sub="Plan + Act" icon=sparkles color=violet badge="LLM" group=runtime pulse=true
+node memory "Vector Memory" sub="Top matches" icon=database color=amber group=context
+node tools "MCP Tools" sub="JSON-RPC 2.0" icon=plug color=emerald group=context
+node answer "Answer" sub="Grounded output" icon=check color=rose
+
+user -> api color=cyan
+api -> agent color=blue
+agent -> memory color=amber
+agent -> tools color=emerald
+memory -> answer color=amber
+tools -> answer color=emerald
+`,
+  },
   {
     id: "ai-agent-mcp",
     name: "AI Coding Agent + MCP",

@@ -1,4 +1,4 @@
-import type { MotionContext, MotionDirection, MotionLayer, MotionPreset } from "./types.js";
+import type { MotionContext, MotionLayer, MotionPreset } from "./types.js";
 
 const LAYER_KEYS = new Set(["length", "width", "opacity", "offset", "gap"]);
 
@@ -6,9 +6,8 @@ const LAYER_KEYS = new Set(["length", "width", "opacity", "offset", "gap"]);
  * `MotionLayer.offset` for a segment whose leading edge sits `lag` units behind the
  * motion head. Layers with the same lag stay head-aligned whatever their length.
  */
-export function alignHead(length: number, direction: MotionDirection, lag = 0): number {
-  // `0 - lag` rather than `-lag`, which would produce -0.
-  return direction === 1 ? length + lag : 0 - lag;
+export function alignHead(length: number, lag = 0): number {
+  return length + lag;
 }
 
 function checkNumber(where: string, value: unknown, min: number, max: number, exclusiveMin = false): number {
@@ -28,9 +27,6 @@ function checkNumber(where: string, value: unknown, min: number, max: number, ex
  */
 export function resolvePresetLayers(preset: MotionPreset, context: MotionContext): readonly MotionLayer[] {
   checkNumber("context.strokeWidth", context.strokeWidth, 0, Number.MAX_VALUE, true);
-  if (context.direction !== 1 && context.direction !== -1) {
-    throw new RangeError("context.direction must be 1 or -1");
-  }
 
   const layers: unknown = preset.layers(context);
   if (!Array.isArray(layers) || layers.length === 0) {
@@ -51,7 +47,8 @@ export function resolvePresetLayers(preset: MotionPreset, context: MotionContext
         length: checkNumber(`${where}.length`, length, 0, 100, true),
         width: checkNumber(`${where}.width`, width, 0, Number.MAX_VALUE, true),
         opacity: checkNumber(`${where}.opacity`, opacity, 0, 1),
-        offset: checkNumber(`${where}.offset`, offset, -200, 200),
+        // Safari before 27 mishandles negative dash offsets, so none may enter the engine.
+        offset: checkNumber(`${where}.offset`, offset, 0, 200),
         ...(gap === undefined ? {} : { gap: checkNumber(`${where}.gap`, gap, 0, 200) }),
       });
     })

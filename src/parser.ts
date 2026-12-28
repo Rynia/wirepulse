@@ -10,6 +10,7 @@ import type {
   FlowStyle,
   LayoutDirection,
   LayoutMode,
+  MotionMode,
   ParseError,
   ParseResult,
   ThemeName,
@@ -17,7 +18,7 @@ import type {
 
 const VALID_ACCENTS = new Set<string>(ACCENT_NAMES);
 const VALID_THEMES = new Set<string>(THEME_NAMES);
-const VALID_FLOWS = new Set<string>(["packet", "dash", "pulse", "solid"]);
+const VALID_FLOWS = new Set<string>(["packet", "dash", "pulse", "comet", "solid"]);
 const VALID_SPEEDS = new Set<string>(["slow", "normal", "fast"]);
 const VALID_CURVES = new Set<string>(["smooth", "ortho", "straight"]);
 
@@ -39,10 +40,29 @@ function parseTheme(val: string | undefined): ThemeName {
   return VALID_THEMES.has(lower) ? (lower as ThemeName) : "auto";
 }
 
-function parseFlow(val: string | undefined): FlowStyle {
-  if (!val) return "packet";
+function parseFlow(val: unknown): FlowStyle | undefined {
+  if (typeof val !== "string") return undefined;
   const lower = val.toLowerCase();
-  return VALID_FLOWS.has(lower) ? (lower as FlowStyle) : "packet";
+  return VALID_FLOWS.has(lower) ? (lower as FlowStyle) : undefined;
+}
+
+function parseMotion(val: unknown): MotionMode | undefined {
+  if (typeof val !== "string") return undefined;
+  const lower = val.toLowerCase();
+  return lower === "parallel" || lower === "cascade" ? lower : undefined;
+}
+
+const UNKNOWN_MOTION = "Unknown motion. Use parallel or cascade.";
+const UNKNOWN_FLOW = "Unknown flow. Use packet, pulse, comet, dash, or solid.";
+
+/**
+ * Settles every edge's flow once the whole source has been read, since a global `flow:`
+ * may follow the edges it applies to. An edge's own flow always wins.
+ */
+function resolveFlows(spec: DiagramSpec, ownFlows: ReadonlyMap<DiagramEdge, FlowStyle>): void {
+  for (const edge of spec.edges) {
+    edge.flow = ownFlows.get(edge) ?? spec.flow ?? "packet";
+  }
 }
 
 function parseSpeed(val: string | undefined): FlowSpeed | undefined {
@@ -62,6 +82,10 @@ function parseBool(val: string | undefined): boolean {
   const lower = val.toLowerCase();
   return lower === "true" || lower === "1" || lower === "yes";
 }
+
+/** `motion` and `flow` came later, so a node called "flow:" in an existing edge is still an edge. */
+const HEADER_RE =
+  /^(title|subtitle|theme|mode|direction|speed|(?:motion|flow)(?!\s*:\s*<?--?>))\s*:\s*(.+)$/i;
 
 type LineToken = { value: string; start: number; end: number; fullyQuoted: boolean };
 
@@ -210,7 +234,18 @@ function parseJsonDiagram(raw: string): ParseResult {
     if (typeof obj.speed === "string") {
       spec.speed = parseSpeed(obj.speed) ?? "normal";
     }
+    if (obj.motion !== undefined) {
+      const motion = parseMotion(obj.motion);
+      if (motion) spec.motion = motion;
+      else errors.push({ line: 1, message: UNKNOWN_MOTION });
+    }
+    if (obj.flow !== undefined) {
+      const flow = parseFlow(obj.flow);
+      if (flow) spec.flow = flow;
+      else errors.push({ line: 1, message: UNKNOWN_FLOW });
+    }
 
+    const ownFlows = new Map<DiagramEdge, FlowStyle>();
     const nodes = new Map<string, DiagramNode>();
 
     for (const [index, g] of jsonCollection(obj, "groups", errors).entries()) {
@@ -253,20 +288,24 @@ function parseJsonDiagram(raw: string): ParseResult {
         errors.push({ line: 1, message: `edges[${index}] must be an object with non-empty from and to.` });
         continue;
       }
-      spec.edges.push({
+      const flow = parseFlow(e.flow);
+      const edge: DiagramEdge = {
         id: typeof e.id === "string" ? e.id : `edge-${idx++}`,
         from: e.from,
         to: e.to,
         label: typeof e.label === "string" ? e.label : undefined,
-        flow: parseFlow(typeof e.flow === "string" ? e.flow : undefined),
+        flow: flow ?? "packet",
         speed: parseSpeed(typeof e.speed === "string" ? e.speed : undefined),
         color: typeof e.color === "string" ? parseAccent(e.color) : undefined,
         bidir: Boolean(e.bidir),
         packets: typeof e.packets === "number" ? Math.max(1, Math.min(4, Math.round(e.packets))) : undefined,
         curve: parseCurve(typeof e.curve === "string" ? e.curve : undefined),
-      });
+      };
+      spec.edges.push(edge);
+      if (flow) ownFlows.set(edge, flow);
       ensureEdgeNodes(spec, nodes, e.from, e.to);
     }
+    resolveFlows(spec, ownFlows);
   } catch (err) {
     errors.push({
       line: 1,
@@ -298,6 +337,7 @@ export function parseDiagram(source: string): ParseResult {
   const nodeMap = new Map<string, DiagramNode>();
   const declaredActors = new Set<string>();
   const groupMap = new Map<string, DiagramGroup>();
+  const ownFlows = new Map<DiagramEdge, FlowStyle>();
   const lines = source.split(/\r?\n/);
 
   let edgeIdx = 0;
@@ -307,8 +347,8 @@ export function parseDiagram(source: string): ParseResult {
     const rawLine = lines[i].trim();
     if (!rawLine || rawLine.startsWith("#") || rawLine.startsWith("//")) continue;
 
-    // Key: value header directives (title:, subtitle:, theme:, mode:, direction:, speed:)
-    const headerMatch = /^(title|subtitle|theme|mode|direction|speed)\s*:\s*(.+)$/i.exec(rawLine);
+    // Key: value header directives (title:, subtitle:, theme:, mode:, direction:, speed:, motion:, flow:)
+    const headerMatch = HEADER_RE.exec(rawLine);
     if (headerMatch) {
       const key = headerMatch[1].toLowerCase();
       const rawVal = headerMatch[2].trim();
@@ -342,6 +382,14 @@ export function parseDiagram(source: string): ParseResult {
         } else {
           spec.speed = spd;
         }
+      } else if (key === "motion") {
+        const motion = parseMotion(val);
+        if (motion) spec.motion = motion;
+        else errors.push({ line: lineNum, message: UNKNOWN_MOTION });
+      } else if (key === "flow") {
+        const flow = parseFlow(val);
+        if (flow) spec.flow = flow;
+        else errors.push({ line: lineNum, message: UNKNOWN_FLOW });
       }
       continue;
     }
@@ -435,13 +483,14 @@ export function parseDiagram(source: string): ParseResult {
       const label = positionals[0] || attrs.label;
       const bidir = arrow.startsWith("<") || parseBool(attrs.bidir);
       const packetsNum = attrs.packets !== undefined ? Number(attrs.packets) : undefined;
+      const flow = parseFlow(attrs.flow);
 
       const edge: DiagramEdge = {
         id: `edge-${edgeIdx++}`,
         from,
         to,
         label,
-        flow: parseFlow(attrs.flow),
+        flow: flow ?? "packet",
         speed: parseSpeed(attrs.speed),
         color: attrs.color ? parseAccent(attrs.color) : undefined,
         bidir,
@@ -453,6 +502,7 @@ export function parseDiagram(source: string): ParseResult {
       };
 
       spec.edges.push(edge);
+      if (flow) ownFlows.set(edge, flow);
 
       ensureEdgeNodes(spec, nodeMap, from, to);
       continue;
@@ -463,6 +513,8 @@ export function parseDiagram(source: string): ParseResult {
       message: `Unrecognized statement: "${rawLine.slice(0, 48)}"`,
     });
   }
+
+  resolveFlows(spec, ownFlows);
 
   // Explicit actor declarations determine lifeline order; implicit endpoints
   // follow in their original first-seen order. Keep architecture order intact.
@@ -524,4 +576,44 @@ export function updateNodeGridInSource(
   }
 
   return source;
+}
+
+export type MotionDirective = "motion" | "flow" | "speed";
+
+/**
+ * Set (or, with `null`, remove) a motion directive in `.wp` or JSON source text. Used by
+ * the Visual Studio's MOTION panel; everything else in the source is left as it was.
+ */
+export function updateMotionInSource(source: string, key: MotionDirective, value: string | null): string {
+  if (source.trim().startsWith("{")) {
+    let diagram: unknown;
+    try {
+      diagram = JSON.parse(source);
+    } catch {
+      return source;
+    }
+    if (!isJsonRecord(diagram)) return source;
+    if (value === null) delete diagram[key];
+    else diagram[key] = value;
+    return JSON.stringify(diagram, null, 2) + "\n";
+  }
+
+  // Lines keep their "\r", if any, so untouched ones come back unchanged.
+  const lines = source.split("\n");
+  const headers = lines.map((line) => HEADER_RE.exec(line.trim())?.[1].toLowerCase());
+  const directive = `${key}: ${value}${source.includes("\r\n") ? "\r" : ""}`;
+  // The last one wins when a directive is repeated.
+  const current = headers.lastIndexOf(key);
+
+  if (value === null) {
+    if (current === -1) return source;
+    return lines.filter((_, i) => headers[i] !== key).join("\n");
+  }
+  if (current !== -1) {
+    lines[current] = directive;
+  } else {
+    const lastHeader = headers.reduce((last, header, i) => (header ? i : last), -1);
+    lines.splice(lastHeader + 1, 0, directive);
+  }
+  return lines.join("\n");
 }

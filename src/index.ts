@@ -1,4 +1,5 @@
 import { convertMermaidToWirepulse, isMermaidSource } from "./mermaid.js";
+import { describeMotion } from "./motion/index.js";
 import { parseDiagram } from "./parser.js";
 import { renderSvg } from "./renderer.js";
 import type { ParseError, RenderOptions, ValidationResult } from "./types.js";
@@ -39,6 +40,8 @@ export interface CompileResult {
   svg: string;
   errors: ParseError[];
   validation: ValidationResult;
+  /** Motion limits the diagram ran into, e.g. a fallback to a static SVG. */
+  warnings: string[];
 }
 
 /**
@@ -55,13 +58,17 @@ export function compileDiagram(
   const { spec, errors } = parseDiagram(normalized);
   const svg = embedSourceInSvg(renderSvg(spec, options), normalized);
   const validation = validateSvg(svg);
-  return { svg, errors, validation };
+  const warnings = describeMotion(spec, options.speedMultiplier).warnings.map((w) => w.message);
+  return { svg, errors, validation, warnings };
 }
 
 export * from "./types.js";
 export { ICONS, ICON_NAMES, getIconMarkup } from "./icons.js";
 export { THEMES, THEME_NAMES, ACCENTS, ACCENT_NAMES, buildThemeCss } from "./themes.js";
-export { parseDiagram, updateNodeGridInSource } from "./parser.js";
+export { parseDiagram, updateMotionInSource, updateNodeGridInSource } from "./parser.js";
+export type { MotionDirective } from "./parser.js";
+export { describeMotion } from "./motion/index.js";
+export type { MotionInfo, MotionWarning } from "./motion/index.js";
 export {
   convertMermaidToWirepulse,
   convertMermaidWithWarnings,

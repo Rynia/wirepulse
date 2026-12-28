@@ -5,7 +5,7 @@ import type { MotionPreset } from "../types.js";
 export const pulse: MotionPreset = {
   id: "pulse",
   label: "Pulse",
-  layers: ({ strokeWidth, direction }) => [
-    { length: 14, width: strokeWidth * 1.25, opacity: 0.9, offset: alignHead(14, direction) },
+  layers: ({ strokeWidth }) => [
+    { length: 14, width: strokeWidth * 1.25, opacity: 0.9, offset: alignHead(14) },
   ],
 };

@@ -40,10 +40,16 @@ export interface MotionSchedule {
  *   (longest-path ranking). Edges on a cycle share a stage, and edges leaving the cycle
  *   follow it. The return trip of a `<->` edge runs in the stage after its forward trip
  *   and does not take part in ranking.
+ * - `cascade` with `sequential`: one edge after another in declaration order, for sequence
+ *   diagrams, where the graph (request, response, request…) would be a single cycle.
  */
-export function scheduleMotion(graph: MotionGraph, mode: MotionMode = "cascade"): MotionSchedule {
+export function scheduleMotion(
+  graph: MotionGraph,
+  mode: MotionMode = "cascade",
+  sequential = false
+): MotionSchedule {
   const { edges } = graph;
-  const ranks = mode === "cascade" ? rankEdges(edges) : null;
+  const ranks = mode !== "cascade" ? null : sequential ? rankInOrder(edges) : rankEdges(edges);
   const stages: MotionSlot[][] = [];
 
   edges.forEach((edge, edgeIndex) => {
@@ -55,6 +61,15 @@ export function scheduleMotion(graph: MotionGraph, mode: MotionMode = "cascade")
   });
 
   return { mode, stages };
+}
+
+function rankInOrder(edges: readonly MotionEdge[]): number[] {
+  let next = 0;
+  return edges.map((edge) => {
+    const rank = next;
+    next += edge.bidir ? 2 : 1;
+    return rank;
+  });
 }
 
 function rankEdges(edges: readonly MotionEdge[]): number[] {

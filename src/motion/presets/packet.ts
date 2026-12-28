@@ -5,7 +5,7 @@ import type { MotionPreset } from "../types.js";
 export const packet: MotionPreset = {
   id: "packet",
   label: "Packet",
-  layers: ({ strokeWidth, direction }) => [
-    { length: 2, width: strokeWidth * 2.5, opacity: 1, offset: alignHead(2, direction) },
+  layers: ({ strokeWidth }) => [
+    { length: 2, width: strokeWidth * 2.5, opacity: 1, offset: alignHead(2) },
   ],
 };

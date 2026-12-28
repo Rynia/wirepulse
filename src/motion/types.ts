@@ -1,10 +1,9 @@
-import type { FlowSpeed } from "../types.js";
+import type { FlowSpeed, FlowStyle, MotionMode } from "../types.js";
 
-/** When edges animate: all at once, or stage by stage in data-flow order. */
-export type MotionMode = "parallel" | "cascade";
+export type { MotionMode };
 
 /** How an animated edge looks. Every flow is backed by a preset of the same id. */
-export type MotionFlow = "packet" | "pulse" | "comet" | "dash" | "solid";
+export type MotionFlow = FlowStyle;
 
 export type MotionSpeed = FlowSpeed;
 
@@ -23,9 +22,10 @@ export interface MotionLayer {
   /** `0..1`. */
   readonly opacity: number;
   /**
-   * `stroke-dashoffset` that puts the layer's leading edge on the motion head when the
-   * head is at path position 0. Moving the head to `h` means `offset - h`, for every
-   * layer and both directions. Use `alignHead()` rather than computing it by hand.
+   * How far the layer's trailing end sits behind the motion head, `>= 0`. This is also
+   * the `stroke-dashoffset` that puts the leading edge on a head at path position 0. Use
+   * `alignHead()` rather than computing it by hand. Return trips run along the reversed
+   * path, so presets never deal with direction.
    */
   readonly offset: number;
   /** Space before the dash repeats. Omit for a single, non-repeating segment. */
@@ -33,9 +33,8 @@ export interface MotionLayer {
 }
 
 export interface MotionContext {
-  /** Stroke width of the static base edge in px. */
+  /** Reference stroke width of the overlay in px; layers scale from it. */
   readonly strokeWidth: number;
-  readonly direction: MotionDirection;
 }
 
 /** Presets return numbers only; the core owns all SVG/CSS so output stays CSP-safe. */
