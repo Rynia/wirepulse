@@ -748,9 +748,17 @@ function routeDiagramEdges(
         );
     const pairKey = `${edge.from}\0${edge.to}`;
     const laneIdx = detourLanes.get(pairKey) ?? 0;
+    // A wide fan-out may initially choose side faces even though its
+    // endpoints are in adjacent layers. The gap between those layers can
+    // offer a clear route that simply increasing the side detour cannot.
+    const adjacent = Math.abs(isTB ? src.row - dst.row : src.col - dst.col) === 1;
+    const alternate = !isLoop && adjacent
+      ? () => routeEdge(src, dst, outIdx, outCounts.get(edge.from) ?? 1,
+          inIdx, inCounts.get(edge.to) ?? 1, curve, reciprocal, labelHalfW, !isTB)
+      : undefined;
     const detoured = isLoop
       ? null
-      : detourAroundNodes(baseRoute, src, dst, nodes, curve, labelHalfW, laneIdx, placedDetourLabels);
+      : detourAroundNodes(baseRoute, src, dst, nodes, curve, labelHalfW, laneIdx, placedDetourLabels, alternate);
     if (detoured) detourLanes.set(pairKey, laneIdx + 1);
     const route = detoured ?? baseRoute;
     const { bounds, ...routed } = route;
@@ -878,7 +886,8 @@ function detourAroundNodes(
   curve: "smooth" | "ortho" | "straight",
   labelHalfWidth: number,
   laneIdx: number,
-  placedLabels: LabelBox[]
+  placedLabels: LabelBox[],
+  alternate?: () => Route
 ): Route | null {
   const samples = sampleRoutePoints(route);
   const pad = 4;
@@ -977,6 +986,22 @@ function detourAroundNodes(
       if (clearOfCards(next)) clean = next;
     }
     if (clean) candidate = clean;
+    else if (alternate) {
+      const other = alternate();
+      const box = labelBoxAt(other.labelX, other.labelY, labelHalfWidth + pad);
+      const labelClear = labelHalfWidth === 0 || (
+        ![...nodes.values()].some((node) => overlaps(box, {
+          left: node.x, right: node.x + node.width,
+          top: node.y, bottom: node.y + node.height,
+        })) && !placedLabels.some((placed) => overlaps(box, placed))
+      );
+      if (clearOfCards(other) && labelClear) {
+        // Its label belongs to a different axis, so do not slide it
+        // using the original detour's lane direction.
+        if (labelHalfWidth > 0) placedLabels.push(labelBoxAt(other.labelX, other.labelY, labelHalfWidth));
+        return other;
+      }
+    }
   }
 
   // Slide the label along its lane (never off it) until it misses cards and
@@ -1035,7 +1060,8 @@ function routeEdge(
   inTotal: number,
   curve: "smooth" | "ortho" | "straight",
   reciprocal: boolean,
-  labelHalfWidth: number
+  labelHalfWidth: number,
+  forceHorizontal?: boolean
 ): Route {
   const srcCx = src.x + src.width / 2;
   const srcCy = src.y + src.height / 2;
@@ -1044,8 +1070,9 @@ function routeEdge(
 
   const dx = dstCx - srcCx;
   const dy = dstCy - srcCy;
-  // Choose primary exit/entry faces based on relative geometry
-  const horizontal = Math.abs(dx) >= Math.abs(dy) * 0.75;
+  // Choose primary exit/entry faces based on relative geometry, unless
+  // a blocked adjacent-layer route needs the other pair of faces.
+  const horizontal = forceHorizontal ?? (Math.abs(dx) >= Math.abs(dy) * 0.75);
   const sign = (horizontal ? dx : dy) >= 0 ? 1 : -1;
   const offset = (index: number, total: number, span: number) =>
     reciprocal ? reciprocalPort(index, total, span, sign) : portOffset(index, total, span);
