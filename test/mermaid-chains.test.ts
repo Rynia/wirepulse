@@ -55,6 +55,20 @@ describe("Mermaid chained edges", () => {
     ]);
   });
 
+  it("ends a one-character inline label at its own arrow", () => {
+    const { nodes, edges } = convert("A -- x --> B --> C", "C == y ==> D ==> E", "E -. z .-> F -.-> G -. w .-> H");
+    assert.deepEqual([...nodes].sort(), ["A", "B", "C", "D", "E", "F", "G", "H"]);
+    assert.deepEqual(edges, [
+      'A -> B "x" flow=packet',
+      "B -> C flow=packet",
+      'C -> D "y" flow=pulse',
+      "D -> E flow=pulse",
+      'E -> F "z" flow=dash',
+      "F -> G flow=dash",
+      'G -> H "w" flow=dash',
+    ]);
+  });
+
   it("ignores arrows and ampersands inside labels", () => {
     const { nodes, edges, source } = convert(
       'A["x --> y & z"] -->|p --- q & r| B[R & D] & C("a ) --> b") --> D{"m ==> n"}'
