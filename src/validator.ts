@@ -131,7 +131,13 @@ export function validateSvg(svg: string): ValidationResult {
   // Plain text inside <text>/<tspan>/<title> is inert, so text-based checks skip it.
   const markup = stripInertText(trimmed);
 
-  if (/\son[a-z]+\s*=/i.test(markup)) {
+  // Attribute values are plain data (e.g. a title copied into aria-label), so the
+  // event-handler check only looks at attribute names, and javascript: is only
+  // flagged in URL-bearing attributes or outside attribute values.
+  // The trailing space keeps `x="1"onclick=` (no XML whitespace) detectable.
+  const markupNoValues = markup.replace(/="[^"]*"|='[^']*'/g, '="" ');
+
+  if (/\son[a-z]+\s*=/i.test(markupNoValues)) {
     issues.push({
       severity: "error",
       code: "inline-event-handler",
@@ -139,7 +145,11 @@ export function validateSvg(svg: string): ValidationResult {
     });
   }
 
-  if (/javascript\s*:/i.test(markup)) {
+  if (
+    /javascript\s*:/i.test(markupNoValues) ||
+    /\b(?:href|src|action|formaction|data|poster|background)\s*=\s*["']?\s*javascript\s*:/i.test(markup) ||
+    /url\(\s*["']?\s*javascript\s*:/i.test(markup)
+  ) {
     issues.push({
       severity: "error",
       code: "javascript-uri",
