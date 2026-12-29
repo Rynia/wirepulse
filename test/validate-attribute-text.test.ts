@@ -29,3 +29,35 @@ test("real event-handler attributes and javascript: URLs are still rejected", ()
   assert.ok(codes(svgWith('<a href="javascript:alert(1)"><rect x="1" y="1" width="10" height="10"/></a>')).includes("javascript-uri"));
   assert.ok(codes(svgWith("<a href=javascript:alert(1)><rect x=\"1\" y=\"1\" width=\"10\" height=\"10\"/></a>")).includes("javascript-uri"));
 });
+
+test("a quote pair in a comment or attribute value cannot hide a real event handler", () => {
+  assert.ok(
+    codes(svgWith('<!-- =" --><rect onclick="alert(1)" width="9" height="9"/>')).includes("inline-event-handler"),
+  );
+  assert.ok(
+    codes(svgWith('<rect id= "x=" onclick="alert(1)" width="9" height="9"/>')).includes("inline-event-handler"),
+  );
+  assert.ok(
+    codes(svgWith('<g title="x aria-label=" onclick="alert(1)"><rect width="9" height="9"/></g>')).includes(
+      "inline-event-handler",
+    ),
+  );
+});
+
+test("javascript: URIs are caught when encoded, in SMIL attributes, or in any attribute", () => {
+  assert.ok(
+    codes(svgWith('<a href="&#32;javascript:alert(1)"><rect width="9" height="9"/></a>')).includes("javascript-uri"),
+  );
+  assert.ok(
+    codes(svgWith('<a><set attributeName="href" to="javascript:alert(1)"/><rect width="9" height="9"/></a>')).includes(
+      "javascript-uri",
+    ),
+  );
+});
+
+test("an aria-label that contains a javascript: or on* pattern is still plain text", () => {
+  const harmless = svgWith(
+    '<g role="img" aria-label="Run once = true; JavaScript: ok"><rect x="1" y="1" width="10" height="10"/></g>',
+  );
+  assert.deepEqual(codes(harmless), []);
+});
