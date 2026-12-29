@@ -391,15 +391,17 @@ function renderMotionEdge(le: LayoutEdge, index: number, overlays: readonly Moti
   const markers =
     `marker-end="url(#wp-arrow-${color})"` + (edge.bidir ? ` marker-start="url(#wp-arrow-${color})"` : "");
   const [tintWidth, tintOpacity] = edge.flow === "solid" ? [2, 0.85] : [1.6, 0.42];
+  const moving = overlays.map(
+    ({ className, direction }) =>
+      `    <path d="${direction === 1 ? pathD : reversePathD}" pathLength="100" class="${className}" stroke="var(--wp-${color})" />`
+  );
+  const label = renderEdgeLabel(le);
   return [
     `  <g class="wp-edge" data-edge-id="${escXml(edge.id)}">`,
     `    <path id="wp-path-${index}" d="${pathD}" class="wp-edge-base" ${markers} />`,
     `    <path d="${pathD}" fill="none" stroke="var(--wp-${color})" stroke-width="${tintWidth}" opacity="${tintOpacity}" />`,
-    ...overlays.map(
-      ({ className, direction }) =>
-        `    <path d="${direction === 1 ? pathD : reversePathD}" pathLength="100" class="${className}" stroke="var(--wp-${color})" />`
-    ),
-    ...renderEdgeLabel(le),
+    // A comet crosses its label: behind it, it would vanish for half of a short edge.
+    ...(edge.flow === "comet" ? [...label, ...moving] : [...moving, ...label]),
     `  </g>`,
   ].join("\n");
 }

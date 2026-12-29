@@ -794,13 +794,13 @@ describe("Studio HTTP server", () => {
         headers,
         body: JSON.stringify({
           source: TEMPLATES[0].source,
-          nodeId: "agent",
-          col: 2,
-          row: 1,
+          nodeId: "planner",
+          col: 1,
+          row: 2,
         }),
       });
       const moveData = (await moveRes.json()) as { source: string };
-      assert.ok(moveData.source.includes("col=2 row=1"));
+      assert.match(moveData.source, /^node planner .* col=1 row=2 pulse=true$/m);
     } finally {
       await studio.close();
     }

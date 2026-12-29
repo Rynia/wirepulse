@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { layoutDiagram } from "../../src/layout.js";
 import { compileDiagram, describeMotion, parseDiagram, TEMPLATES, updateMotionInSource } from "../../src/index.js";
 import { MOTION_LIMITS, MOTION_PRESETS, planMotion } from "../../src/motion/index.js";
 import type { MotionPlan } from "../../src/motion/index.js";
@@ -190,9 +191,9 @@ describe("motion engine: cascade", () => {
 
   it("scales the loop with the speed multiplier", () => {
     const { spec } = parseDiagram(`motion: cascade\na -> b`);
-    assert.equal(describeMotion(spec).loopMs, 800);
-    assert.equal(describeMotion(spec, 2).loopMs, 400);
-    assert.match(planMotion(spec, 2).css, /animation:0\.4s linear infinite/);
+    assert.equal(describeMotion(spec).loopMs, 2400);
+    assert.equal(describeMotion(spec, 2).loopMs, 1200);
+    assert.match(planMotion(spec, 2).css, /animation:1\.2s linear infinite/);
   });
 });
 
@@ -352,10 +353,41 @@ describe("motion engine: backward compatibility", () => {
 });
 
 describe("motion showcase", () => {
-  it("opens Studio with comet + cascade: 4 stages in 2.0 s", () => {
+  it("opens Studio with comet + cascade: 5 stages in 7.2 s", () => {
     const { spec } = parseDiagram(TEMPLATES[0].source);
     const info = describeMotion(spec);
-    assert.deepEqual([info.flow, info.mode, info.stages, info.loopMs], ["comet", "cascade", 4, 2000]);
+    assert.deepEqual([info.flow, info.mode, info.stages, info.loopMs], ["comet", "cascade", 5, 7200]);
+  });
+
+  it("keeps cards and edge labels clear of each other", () => {
+    const { nodes, edges } = layoutDiagram(parseDiagram(TEMPLATES[0].source).spec);
+    assert.deepEqual([nodes.length, edges.length], [9, 10]);
+    const boxes = [
+      ...nodes.map(({ x, y, width, height }) => ({ x, y, width, height })),
+      ...edges.map(({ edge, labelX, labelY }) => {
+        const width = Math.max(44, Math.ceil(edge.label!.length * 6.4) + 16);
+        return { x: labelX - width / 2, y: labelY - 10, width, height: 20 };
+      }),
+    ];
+    const gap = 12;
+    boxes.forEach((a, i) => {
+      for (const b of boxes.slice(i + 1)) {
+        const apart =
+          a.x + a.width + gap <= b.x || b.x + b.width + gap <= a.x ||
+          a.y + a.height + gap <= b.y || b.y + b.height + gap <= a.y;
+        assert.ok(apart, `${JSON.stringify(a)} is too close to ${JSON.stringify(b)}`);
+      }
+    });
+  });
+
+  it("draws comets over edge labels and every other flow behind them", () => {
+    for (const flow of ["comet", "packet", "pulse", "dash"]) {
+      const svg = svgOf(`motion: cascade\na -> b "call" flow=${flow}`);
+      const label = svg.indexOf('class="wp-edge-label-text"');
+      assert.ok(label > 0);
+      assert.equal(svg.lastIndexOf('class="wp-m ') > label, flow === "comet", flow);
+      assert.equal(svg.indexOf('class="wp-m ') > label, flow === "comet", flow);
+    }
   });
 
   it("keeps examples/ai-agent-cascade in sync with the template and the compiler", () => {

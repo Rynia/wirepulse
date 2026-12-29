@@ -148,17 +148,17 @@ describe("motion scheduler", () => {
 });
 
 describe("motion timeline", () => {
-  it("matches the 4-stage, 2.0s example from the spec", () => {
+  it("gives each of 4 stages 1.2 s, plus a rest of the same length", () => {
     const timeline = buildMotionTimeline(AGENT_PIPELINE);
-    assert.equal(timeline.loopMs, 2000);
-    assert.equal(timeline.dwellMs, 400);
+    assert.equal(timeline.loopMs, 6000);
+    assert.equal(timeline.dwellMs, 1200);
     assert.deepEqual(
       timeline.stages.map((stage) => [stage.startMs, stage.endMs, stage.startPct, stage.endPct]),
       [
-        [0, 400, 0, 20],
-        [400, 800, 20, 40],
-        [800, 1200, 40, 60],
-        [1200, 1600, 60, 80],
+        [0, 1200, 0, 20],
+        [1200, 2400, 20, 40],
+        [2400, 3600, 40, 60],
+        [3600, 4800, 60, 80],
       ]
     );
     assertSharedLoop(timeline);
@@ -168,7 +168,7 @@ describe("motion timeline", () => {
     const [slow, normal, fast] = (["slow", "normal", "fast"] as const).map((speed) =>
       buildMotionTimeline(AGENT_PIPELINE, { speed })
     );
-    assert.deepEqual([slow.loopMs, normal.loopMs, fast.loopMs], [3000, 2000, 1200]);
+    assert.deepEqual([slow.loopMs, normal.loopMs, fast.loopMs], [9000, 6000, 3600]);
     for (const timeline of [slow, normal, fast]) {
       assertSharedLoop(timeline);
       assert.deepEqual(
@@ -186,18 +186,18 @@ describe("motion timeline", () => {
     assert.deepEqual(
       branch.slots.map((slot) => [slot.edgeId, slot.startMs, slot.endMs]),
       [
-        ["b>c", 400, 1000],
-        ["b>d", 400, 640],
+        ["b>c", 1200, 3000],
+        ["b>d", 1200, 1920],
       ]
     );
-    assert.equal(join.startMs, 1000);
-    assert.equal(timeline.loopMs, 1800);
+    assert.equal(join.startMs, 3000);
+    assert.equal(timeline.loopMs, 5400);
     assertSharedLoop(timeline);
   });
 
   it("lets a stage shrink when all of its edges are faster than the global speed", () => {
     const timeline = buildMotionTimeline(graph(["a>b", { speed: "fast" }], "b>c"), { speed: "slow" });
-    assert.deepEqual(timeline.stages.map((stage) => stage.endMs), [240, 840]);
+    assert.deepEqual(timeline.stages.map((stage) => stage.endMs), [720, 2520]);
     assertSharedLoop(timeline);
   });
 

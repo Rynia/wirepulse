@@ -1,8 +1,11 @@
 import { scheduleMotion, type MotionGraph, type MotionSlot } from "./scheduler.js";
 import type { MotionMode, MotionSpeed } from "./types.js";
 
-/** Time one edge traversal takes when stages run one after another. */
-const CASCADE_MS: Readonly<Record<MotionSpeed, number>> = { slow: 600, normal: 400, fast: 240 };
+/**
+ * Time one edge traversal takes when stages run one after another. Slow enough for the
+ * eye to follow a comet from node to node; at 400 ms it reads as a flashing line.
+ */
+const CASCADE_MS: Readonly<Record<MotionSpeed, number>> = { slow: 1800, normal: 1200, fast: 720 };
 
 /** Matches the per-edge durations of the v0.7 renderer. */
 const PARALLEL_MS: Readonly<Record<MotionSpeed, number>> = { slow: 3800, normal: 2500, fast: 1500 };

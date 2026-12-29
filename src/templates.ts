@@ -10,9 +10,9 @@ export const TEMPLATES: DiagramTemplate[] = [
   {
     id: "ai-agent-cascade",
     name: "AI Agent Cascade (Motion)",
-    description: "Comet + cascade showcase: a prompt fans out to memory and tools, then joins in one answer",
+    description: "Comet + cascade showcase: a planner fans out to memory, tools and a sandbox, then a guard joins, traces and streams the answer",
     source: `title: AI Agent Request Cascade
-subtitle: One prompt, followed stage by stage from the user to a grounded answer
+subtitle: One prompt, five stages: from the user to a grounded, traced answer
 theme: auto
 direction: LR
 motion: cascade
@@ -22,19 +22,37 @@ speed: normal
 group runtime "Agent Runtime" color=violet
 group context "Context & Tools" color=emerald
 
-node user "User" sub="Chat / IDE" icon=user color=cyan pulse=true
-node api "API Gateway" sub="Auth · Routing" icon=shield color=blue
-node agent "AI Agent" sub="Plan + Act" icon=sparkles color=violet badge="LLM" group=runtime pulse=true
-node memory "Vector Memory" sub="Top matches" icon=database color=amber group=context
-node tools "MCP Tools" sub="JSON-RPC 2.0" icon=plug color=emerald group=context
-node answer "Answer" sub="Grounded output" icon=check color=rose
+# x/y add air; col/row keep nodes in place when they are dragged in Studio
 
-user -> api color=cyan
-api -> agent color=blue
-agent -> memory color=amber
-agent -> tools color=emerald
-memory -> answer color=amber
-tools -> answer color=emerald
+# Stage 1: request
+node user "User" sub="Chat / IDE" icon=user color=cyan col=0 row=0 x=70 y=142 pulse=true
+node api "API Gateway" sub="Auth · Rate Limit" icon=shield color=blue col=0 row=1 x=70 y=302
+
+# Stage 2: plan
+node planner "Agent Planner" sub="LLM · Orchestrator" icon=sparkles color=violet badge="LLM" group=runtime col=1 row=1 x=390 y=302 pulse=true
+
+# Stage 3: context and tools, in parallel
+node memory "Vector Memory" sub="Embeddings" icon=database color=amber group=context col=2 row=0 x=730 y=142
+node tools "MCP Tools" sub="JSON-RPC 2.0" icon=plug color=emerald group=context col=2 row=1 x=730 y=302
+node sandbox "Code Sandbox" sub="Isolated Exec" icon=terminal color=orange group=context col=2 row=2 x=730 y=462
+
+# Stage 4: join
+node guard "Response Guard" sub="Citations · Policy" icon=lock color=rose col=3 row=1 x=1070 y=302
+
+# Stage 5: observe and answer
+node trace "Trace & Evals" sub="OpenTelemetry" icon=chart color=blue col=3 row=0 x=1070 y=142
+node answer "Streamed Answer" sub="Grounded Output" icon=check color=cyan col=3 row=2 x=1070 y=462
+
+user -> api "prompt" color=cyan
+api -> planner "route" color=blue
+planner -> memory "recall" color=amber
+planner -> tools "call" color=emerald
+planner -> sandbox "run" color=orange
+memory -> guard "context" color=amber
+tools -> guard "results" color=emerald
+sandbox -> guard "output" color=orange
+guard -> trace "spans" color=blue
+guard -> answer "stream" color=rose
 `,
   },
   {

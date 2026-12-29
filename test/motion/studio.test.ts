@@ -63,7 +63,7 @@ describe("Studio MOTION panel", () => {
       const { motion } = (await (await post("/api/render", { source, speedMultiplier: 2 })).json()) as { motion: MotionInfo };
       assert.deepEqual(
         [motion.enabled, motion.mode, motion.flow, motion.speed, motion.stages, motion.loopMs],
-        [true, "cascade", "comet", "fast", 2, 360]
+        [true, "cascade", "comet", "fast", 2, 1080]
       );
 
       for (const body of [{ source, key: "title", value: "x" }, { source, key: "flow", value: "x\nnode y" }]) {
