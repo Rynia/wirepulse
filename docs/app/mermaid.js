@@ -67,11 +67,13 @@ function sanitizeId(raw) {
 }
 function parseNodeToken(token) {
     const trimmed = token.trim();
-    // Match shapes: id[(Label)], id([Label]), id((Label)), id{Label}, id[Label], id(Label)
+    // Match shapes: id[(Label)], id([Label]), id(((Label))), id((Label)), id[[Label]], id{{Label}}, id{Label}, id[Label], id(Label)
     const patterns = [
         { re: /^([a-zA-Z0-9_-]+)\[\((.+?)\)\]$/, hint: "db" },
         { re: /^([a-zA-Z0-9_-]+)\(\[(.+?)\]\)$/, hint: "default" },
+        { re: /^([a-zA-Z0-9_-]+)\(\(\((.+?)\)\)\)$/, hint: "circle" },
         { re: /^([a-zA-Z0-9_-]+)\(\((.+?)\)\)$/, hint: "circle" },
+        { re: /^([a-zA-Z0-9_-]+)\[\[(.+?)\]\]$/, hint: "default" },
         { re: /^([a-zA-Z0-9_-]+)\{\{(.+?)\}\}$/, hint: "decision" },
         { re: /^([a-zA-Z0-9_-]+)\{(.+?)\}$/, hint: "decision" },
         { re: /^([a-zA-Z0-9_-]+)\[(.+?)\]$/, hint: "default" },
@@ -94,15 +96,100 @@ function parseNodeToken(token) {
 function escapeQuote(s) {
     return s.replace(/"/g, '\\"');
 }
-const ARROW_RE = /<-->|<==>|<-\.->|-->|==>|-\.->|---/;
-/** True when an arrow remains outside node labels, i.e. a chained `A --> B --> C`. */
-function hasExtraArrow(token) {
-    const bare = token.replace(/"[^"]*"|\[[^\]]*\]|\([^)]*\)|\{[^}]*\}/g, "");
-    return ARROW_RE.test(bare);
-}
 /** True when `parseNodeToken` would fall back to mangling the token into an id. */
 function isUnparsedToken(token) {
     return !parseNodeToken(token).label && !/^[a-zA-Z0-9_-]+$/.test(token.trim());
+}
+/**
+ * Replace content inside `"..."`, `'...'`, `[...]`, `(...)`, and `{...}` with spaces
+ * of identical length so edge regexes never match arrows inside node labels/quotes
+ * while match lengths still slice the original `line` cleanly.
+ */
+function maskNodeLabels(line) {
+    const chars = line.split("");
+    let quote = null;
+    let depthSquare = 0;
+    let depthParen = 0;
+    let depthBrace = 0;
+    for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
+        if (quote) {
+            chars[i] = "_";
+            if (ch === quote && chars[i - 1] !== "\\")
+                quote = null;
+            continue;
+        }
+        // Look at `line`, because the bracket is already masked in `chars`.
+        if (ch === '"' && i > 0 && "[({".includes(line[i - 1])) {
+            quote = ch;
+            chars[i] = "_";
+            continue;
+        }
+        if (ch === '"' && depthSquare === 0 && depthParen === 0 && depthBrace === 0) {
+            quote = ch;
+            chars[i] = "_";
+            continue;
+        }
+        if (ch === "[")
+            depthSquare++;
+        else if (ch === "]" && depthSquare > 0) {
+            depthSquare--;
+            chars[i] = "_";
+            continue;
+        }
+        else if (ch === "(")
+            depthParen++;
+        else if (ch === ")" && depthParen > 0) {
+            depthParen--;
+            chars[i] = "_";
+            continue;
+        }
+        else if (ch === "{")
+            depthBrace++;
+        else if (ch === "}" && depthBrace > 0) {
+            depthBrace--;
+            chars[i] = "_";
+            continue;
+        }
+        if (depthSquare > 0 || depthParen > 0 || depthBrace > 0) {
+            chars[i] = "_";
+        }
+    }
+    return chars.join("");
+}
+// Link formats:
+// 1) A -->|label| B   or A -.->|label| B  or A ==>|label| B  or A <-->|label| B
+// 2) A -- label --> B or A -. label .-> B or A == label ==> B
+// 3) A --> B          or A -.-> B         or A ==> B         or A <--> B
+const LINK_RE = /\s*(?:(<-->|<==>|<-\.->|(?<!-)--->(?!>)|(?<!-)-->(?!>)|(?<!=)==>(?!>)|-\.->|(?<!-)---(?!-))(?:\s*\|([^|]+)\|)?|--(?!>)\s*([^\s-](?:.*?[^\s-])??)\s*-->(?!>)|-\.\s*([^\s.](?:.*?[^\s.])??)\s*\.->|==(?!>)\s*([^\s=](?:.*?[^\s=])??)\s*==>(?!>))\s*/dg;
+/**
+ * Split an edge statement such as `A & B -->|x| C -.-> D` into its node groups
+ * and the links between them. `masked` is the line from `maskNodeLabels`.
+ */
+function parseEdgeChain(line, masked) {
+    const groups = [];
+    const links = [];
+    const pushGroup = (start, end) => {
+        const group = [];
+        let from = start;
+        for (const part of masked.slice(start, end).split("&")) {
+            group.push(line.slice(from, from + part.length).trim());
+            from += part.length + 1;
+        }
+        groups.push(group.filter(Boolean));
+    };
+    let nodeStart = 0;
+    for (const m of masked.matchAll(LINK_RE)) {
+        pushGroup(nodeStart, m.index);
+        nodeStart = m.index + m[0].length;
+        const span = m.indices?.slice(2).find(Boolean);
+        links.push({
+            arrow: m[1] ?? (m[4] ? "-.->" : m[5] ? "==>" : "-->"),
+            label: span && line.slice(span[0], span[1]).trim().replace(/^["']|["']$/g, ""),
+        });
+    }
+    pushGroup(nodeStart, line.length);
+    return { groups, links };
 }
 /**
  * Detect whether a text string looks like a Mermaid flowchart/graph definition.
@@ -167,7 +254,7 @@ export function convertMermaidWithWarnings(mermaidSource, options = {}) {
         if (rawLine.trim().startsWith("%%{")) {
             warn("Mermaid init directive ignored");
         }
-        const line = rawLine.replace(/%%.*$/, "").trim();
+        const line = rawLine.replace(/%%.*$/, "").trim().replace(/;+$/, "").trim();
         if (!line)
             continue;
         // Skip Mermaid styling / classDef directives
@@ -206,70 +293,39 @@ export function convertMermaidWithWarnings(mermaidSource, options = {}) {
             continue;
         }
         const activeGroup = groupStack[groupStack.length - 1];
-        // Edge formats:
-        // 1) A -->|label| B   or A -.->|label| B  or A ==>|label| B  or A <-->|label| B
-        // 2) A -- label --> B or A -. label .-> B or A == label ==> B
-        // 3) A --> B          or A -.-> B         or A ==> B         or A <--> B
-        let matchedEdge = false;
-        const pipeEdgeRe = /^(.+?)\s+(<-->|<==>|<-.->|-->|--->|==>|-.->|---)\s*\|([^|]+)\|\s*(.+)$/;
-        const inlineLabelRe = /^(.+?)\s+(?:--\s+(.+?)\s+-->|-\.\s+(.+?)\s+\.->|==\s+(.+?)\s+==>)\s*(.+)$/;
-        const plainEdgeRe = /^(.+?)\s+(<-->|<==>|<-.->|-->|--->|==>|-.->|---)\s+(.+)$/;
-        let fromRaw = "";
-        let toRaw = "";
-        let edgeLabel;
-        let arrow = "-->";
-        const mPipe = pipeEdgeRe.exec(line);
-        const mInline = !mPipe ? inlineLabelRe.exec(line) : null;
-        const mPlain = !mPipe && !mInline ? plainEdgeRe.exec(line) : null;
-        if (mPipe) {
-            fromRaw = mPipe[1];
-            arrow = mPipe[2];
-            edgeLabel = mPipe[3].trim().replace(/^["']|["']$/g, "");
-            toRaw = mPipe[4];
-            matchedEdge = true;
+        const masked = maskNodeLabels(line);
+        if (/-{4,}|={3,}/.test(masked)) {
+            warn("Unrecognized statement ignored");
+            continue;
         }
-        else if (mInline) {
-            fromRaw = mInline[1];
-            edgeLabel = (mInline[2] || mInline[3] || mInline[4] || "").trim().replace(/^["']|["']$/g, "");
-            arrow = mInline[3] ? "-.->" : mInline[4] ? "==>" : "-->";
-            toRaw = mInline[5];
-            matchedEdge = true;
-        }
-        else if (mPlain) {
-            fromRaw = mPlain[1];
-            arrow = mPlain[2];
-            toRaw = mPlain[3];
-            matchedEdge = true;
-        }
-        if (matchedEdge) {
-            // Support chained `A & B --> C` splits
-            const fromParts = fromRaw.split(/\s*&\s*/).filter(Boolean);
-            const toParts = toRaw.split(/\s*&\s*/).filter(Boolean);
-            if (hasExtraArrow(fromRaw) || hasExtraArrow(toRaw)) {
-                warn("Chained edges are not supported; write one edge per line");
+        const { groups: nodeGroups, links } = parseEdgeChain(line, masked);
+        if (links.length > 0 && nodeGroups.every((group) => group.length > 0)) {
+            for (const token of nodeGroups.flat()) {
+                if (isUnparsedToken(token))
+                    warn(`Unrecognized node syntax: ${token}`);
             }
-            else {
-                for (const token of [...fromParts, ...toParts]) {
-                    if (isUnparsedToken(token))
-                        warn(`Unrecognized node syntax: ${token.trim()}`);
+            links.forEach(({ arrow, label }, i) => {
+                const bidir = arrow.startsWith("<");
+                const flow = arrow.includes(".") ? "dash" : arrow.includes("=") ? "pulse" : arrow === "---" ? "solid" : "packet";
+                for (const fp of nodeGroups[i]) {
+                    const src = ensureNode(fp, activeGroup);
+                    for (const tp of nodeGroups[i + 1]) {
+                        const dst = ensureNode(tp, activeGroup);
+                        edges.push({
+                            from: src.id,
+                            to: dst.id,
+                            label,
+                            flow,
+                            bidir,
+                            color: src.color,
+                        });
+                    }
                 }
-            }
-            const bidir = arrow.startsWith("<");
-            const flow = arrow.includes(".") ? "dash" : arrow.includes("=") ? "pulse" : arrow === "---" ? "solid" : "packet";
-            for (const fp of fromParts) {
-                const src = ensureNode(fp, activeGroup);
-                for (const tp of toParts) {
-                    const dst = ensureNode(tp, activeGroup);
-                    edges.push({
-                        from: src.id,
-                        to: dst.id,
-                        label: edgeLabel,
-                        flow,
-                        bidir,
-                        color: src.color,
-                    });
-                }
-            }
+            });
+            continue;
+        }
+        if (/-{3,}|={2,}|-->|==>|-.->/.test(masked)) {
+            warn("Unrecognized statement ignored");
             continue;
         }
         // Standalone node declaration inside or outside subgraph

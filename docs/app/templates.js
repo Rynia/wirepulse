@@ -1,4 +1,53 @@
 export const TEMPLATES = [
+    // First, so Studio opens with it.
+    {
+        id: "ai-agent-cascade",
+        name: "AI Agent Cascade (Motion)",
+        description: "Comet + cascade showcase: a planner fans out to memory, tools and a sandbox, then a guard joins, traces and streams the answer",
+        source: `title: AI Agent Request Cascade
+subtitle: Plain text in, animated SVG out. No JavaScript, plays right in your README.
+theme: auto
+direction: LR
+motion: cascade
+flow: comet
+speed: normal
+
+group runtime "Agent Runtime" color=violet
+group context "Context & Tools" color=emerald
+
+# x/y add air; col/row keep nodes in place when they are dragged in Studio
+
+# Stage 1: request
+node user "User" sub="Chat / IDE" icon=user color=cyan col=0 row=0 x=70 y=142 pulse=true
+node api "API Gateway" sub="Auth · Rate Limit" icon=shield color=blue col=0 row=1 x=70 y=302
+
+# Stage 2: plan
+node planner "Agent Planner" sub="LLM · Orchestrator" icon=sparkles color=violet badge="LLM" group=runtime col=1 row=1 x=390 y=302 pulse=true
+
+# Stage 3: context and tools, in parallel
+node memory "Vector Memory" sub="Embeddings" icon=database color=amber group=context col=2 row=0 x=730 y=142
+node tools "MCP Tools" sub="JSON-RPC 2.0" icon=plug color=emerald group=context col=2 row=1 x=730 y=302
+node sandbox "Code Sandbox" sub="Isolated Exec" icon=terminal color=orange group=context col=2 row=2 x=730 y=462
+
+# Stage 4: join
+node guard "Response Guard" sub="Citations · Policy" icon=lock color=rose col=3 row=1 x=1070 y=302
+
+# Stage 5: observe and answer
+node trace "Trace & Evals" sub="OpenTelemetry" icon=chart color=blue col=3 row=0 x=1070 y=142
+node answer "Streamed Answer" sub="Grounded Output" icon=check color=cyan col=3 row=2 x=1070 y=462
+
+user -> api "prompt" color=cyan
+api -> planner "route" color=blue
+planner -> memory "recall" color=amber
+planner -> tools "call" color=emerald
+planner -> sandbox "run" color=orange
+memory -> guard "context" color=amber
+tools -> guard "results" color=emerald
+sandbox -> guard "output" color=orange
+guard -> trace "spans" color=blue
+guard -> answer "stream" color=rose
+`,
+    },
     {
         id: "ai-agent-mcp",
         name: "AI Coding Agent + MCP",
@@ -82,6 +131,34 @@ test -> build "all green" flow=packet color=violet
 build -> reg "push image" flow=packet color=amber
 reg -> argo "digest update" flow=dash color=blue
 argo -> prod "rollout" flow=pulse color=emerald
+`,
+    },
+    {
+        id: "rag",
+        name: "AI RAG Pipeline",
+        description: "Embed a question, retrieve matching passages and stream a grounded answer to the client",
+        source: `title: AI RAG Pipeline
+subtitle: The original question and retrieved passages meet at the language model
+theme: auto
+direction: LR
+speed: normal
+
+node client "User / Client" sub="Chat session" icon=user color=cyan col=0 row=0
+node api "API Gateway" sub="Query routing" icon=server color=cyan col=1 row=0
+node embed "Embedding Service" sub="Query encoder" icon=cpu color=blue col=2 row=0
+node db "Vector DB" sub="Indexed passages" icon=database color=blue col=3 row=0
+node retrieve "Retrieval" sub="Top matches" icon=search color=violet col=3 row=1
+node llm "LLM Engine" sub="Grounded generation" icon=sparkles color=violet col=1 row=1
+node stream "Response Stream" sub="Server-sent events" icon=globe color=emerald col=0 row=1
+
+client -> api "ask" flow=packet color=cyan
+api -> embed "text" flow=packet color=blue
+embed -> db "vector" flow=packet color=blue
+db -> retrieve "hits" flow=dash color=violet
+retrieve -> llm "context" flow=packet color=violet
+api -> llm "question" flow=dash color=cyan
+llm -> stream "tokens" flow=packet color=emerald packets=3
+stream -> client "SSE" flow=packet color=emerald packets=3
 `,
     },
     {

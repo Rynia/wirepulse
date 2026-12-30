@@ -1,5 +1,6 @@
 import { getIconMarkup } from "./icons.js";
 import { layoutDiagram } from "./layout.js";
+import { isMotionEnabled, planMotion } from "./motion/index.js";
 import { measureNode } from "./text-metrics.js";
 import { ACCENT_NAMES, buildThemeCss } from "./themes.js";
 function escXml(str) {
@@ -23,12 +24,15 @@ function legacyWidth(text, charPx) {
  */
 export function renderSvg(spec, options = {}) {
     const layout = layoutDiagram(spec);
+    const sequence = spec.mode === "sequence";
     const theme = options.theme ?? spec.theme ?? "auto";
     const speedMul = options.speedMultiplier ?? 1;
     const paused = Boolean(options.paused);
     const showGrid = options.showGrid !== false;
     const includeWatermark = options.includeWatermark !== false;
     const animPlayState = paused ? "paused" : "running";
+    // Without `motion:`, a global `flow:` or a `flow=comet` edge, output stays what it was before the motion engine.
+    const motion = isMotionEnabled(spec) ? planMotion(spec, speedMul) : undefined;
     // Build arrow markers for every accent color
     const markerDefs = ACCENT_NAMES.map((col) => `
     <marker id="wp-arrow-${col}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
@@ -43,14 +47,14 @@ export function renderSvg(spec, options = {}) {
     <filter id="wp-card-shadow" x="-10%" y="-12%" width="120%" height="130%">
       <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="var(--wp-shadow)" flood-opacity="1" />
     </filter>
-    <filter id="wp-glow" x="-60%" y="-60%" width="220%" height="220%">
+${motion ? "" : `    <filter id="wp-glow" x="-60%" y="-60%" width="220%" height="220%">
       <feGaussianBlur stdDeviation="2.6" result="blur" />
       <feMerge>
         <feMergeNode in="blur" />
         <feMergeNode in="SourceGraphic" />
       </feMerge>
     </filter>
-    ${markerDefs}
+`}    ${markerDefs}
   </defs>`;
     const styleBlock = `
   <style>
@@ -110,7 +114,7 @@ export function renderSvg(spec, options = {}) {
       stroke-linecap: round;
       opacity: 0.65;
     }
-    .wp-edge-flow {
+${motion ? "" : `    .wp-edge-flow {
       fill: none;
       stroke-width: 2;
       stroke-linecap: round;
@@ -130,7 +134,7 @@ export function renderSvg(spec, options = {}) {
       animation-timing-function: linear;
       animation-iteration-count: infinite;
     }
-    .wp-edge-label-bg {
+`}    .wp-edge-label-bg {
       fill: var(--wp-label-bg);
       stroke: var(--wp-label-border);
       stroke-width: 1;
@@ -141,7 +145,7 @@ export function renderSvg(spec, options = {}) {
       font-weight: 500;
       fill: var(--wp-sub);
     }
-    .wp-led-ring {
+${motion ? "" : `    .wp-led-ring {
       transform-box: fill-box;
       transform-origin: center;
       animation: wp-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
@@ -151,13 +155,13 @@ export function renderSvg(spec, options = {}) {
       animation: wp-breathe 2s ease-in-out infinite;
       animation-play-state: ${animPlayState};
     }
-    .wp-watermark {
+`}    .wp-watermark {
       font-family: var(--wp-mono);
       font-size: 10px;
       fill: var(--wp-muted);
       opacity: 0.7;
     }
-
+${motion ? buildMotionCss(motion, animPlayState) : `
     @keyframes wp-dash-move {
       from { stroke-dashoffset: 28; }
       to { stroke-dashoffset: 0; }
@@ -179,28 +183,36 @@ export function renderSvg(spec, options = {}) {
       .wp-edge-flow, .wp-led-ring, .wp-live-dot {
         animation: none !important;
       }
-    }
+    }${sequence ? `
+    @media (prefers-reduced-motion: reduce) {
+      .wp-sequence-packets { display: none; }
+    }` : ""}`}
   </style>`;
     // Header
     const headerMarkup = renderHeader(spec, layout.width);
     // Groups
     const groupsMarkup = layout.groups.map(renderGroup).join("\n");
+    const lifelinesMarkup = layout.lifelines?.map(line => `  <line class="wp-lifeline" data-actor-id="${escXml(line.actorId)}" x1="${line.x}" y1="${line.startY}" x2="${line.x}" y2="${line.endY}" stroke="var(--wp-edge)" stroke-width="1.5" stroke-dasharray="5 6" stroke-opacity="0.75" aria-hidden="true" />`).join("\n") ?? "";
     // Edges (drawn below nodes)
+    const edgeIndex = new Map(spec.edges.map((edge, index) => [edge, index]));
     const edgesMarkup = layout.edges
-        .map((le, idx) => renderEdge(le, idx, spec.speed, speedMul, paused))
+        .map((le, idx) => motion
+        ? renderMotionEdge(le, idx, motion.overlays.get(edgeIndex.get(le.edge)) ?? [])
+        : renderEdge(le, idx, spec.speed, speedMul, paused, sequence))
         .join("\n");
     // Nodes
-    const nodesMarkup = layout.nodes.map(renderNode).join("\n");
+    const nodesMarkup = layout.nodes.map((ln) => renderNode(ln, !motion)).join("\n");
     // Subtle footer watermark
     const watermarkMarkup = includeWatermark
         ? `<text x="${layout.width - 18}" y="${layout.height - 14}" text-anchor="end" class="wp-watermark">wirepulse</text>`
         : "";
-    const ariaLabel = escXml(spec.title || "Animated Architecture Diagram");
+    const ariaLabel = escXml(spec.title || (sequence ? "Animated Sequence Diagram" : "Animated Architecture Diagram"));
     // Grid pitch for the Studio's drag-to-move
     const stepAttrs = (layout.stepX ? ` data-wp-step-x="${layout.stepX}"` : "") +
         (layout.stepY ? ` data-wp-step-y="${layout.stepY}"` : "");
+    const modeAttr = sequence ? ` data-wp-mode="sequence"` : "";
     return [
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${layout.width} ${layout.height}" width="${layout.width}" height="${layout.height}" role="img" aria-label="${ariaLabel}" class="wp-root"${stepAttrs}>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${layout.width} ${layout.height}" width="${layout.width}" height="${layout.height}" role="img" aria-label="${ariaLabel}" class="wp-root"${stepAttrs}${modeAttr}>`,
         `  <title>${ariaLabel}</title>`,
         defs,
         styleBlock,
@@ -212,6 +224,7 @@ export function renderSvg(spec, options = {}) {
         headerMarkup,
         `  <!-- Groups -->`,
         groupsMarkup,
+        lifelinesMarkup,
         `  <!-- Edges & Animated Packets -->`,
         edgesMarkup,
         `  <!-- Nodes -->`,
@@ -247,11 +260,12 @@ function renderGroup(lg) {
     <text x="${lg.x + 14 + labelW / 2}" y="${lg.y + 3.5}" text-anchor="middle" class="wp-group-label" fill="var(--wp-${col}-text)">${escXml(lg.group.label)}</text>
   </g>`;
 }
-function renderEdge(le, index, defaultSpeed, speedMul, paused) {
-    const { edge, pathD, reversePathD, labelX, labelY, color } = le;
+function renderEdge(le, index, defaultSpeed, speedMul, paused, sequence = false) {
+    const { edge, pathD, reversePathD, color } = le;
     const dur = speedToSeconds(edge.speed ?? defaultSpeed, speedMul);
     const pathId = `wp-path-${index}`;
     const revPathId = `wp-rpath-${index}`;
+    const packetClass = sequence ? ' class="wp-sequence-packets"' : "";
     const markerEnd = `marker-end="url(#wp-arrow-${color})"`;
     const markerStart = edge.bidir ? `marker-start="url(#wp-arrow-${color})"` : "";
     const layers = [
@@ -275,24 +289,66 @@ function renderEdge(le, index, defaultSpeed, speedMul, paused) {
             const packetCount = edge.packets ?? 1;
             for (let p = 0; p < packetCount; p++) {
                 const beginOffset = ((dur / packetCount) * p + (index % 4) * 0.22).toFixed(2);
-                layers.push(`    <g filter="url(#wp-glow)">`, `      <circle r="4.2" fill="var(--wp-${color})">`, `        <animateMotion dur="${dur}s" begin="-${beginOffset}s" repeatCount="indefinite" path="${pathD}" />`, `      </circle>`, `      <circle r="1.9" fill="#ffffff" opacity="0.9">`, `        <animateMotion dur="${dur}s" begin="-${beginOffset}s" repeatCount="indefinite" path="${pathD}" />`, `      </circle>`, `    </g>`);
+                layers.push(`    <g${packetClass} filter="url(#wp-glow)">`, `      <circle r="4.2" fill="var(--wp-${color})">`, `        <animateMotion dur="${dur}s" begin="-${beginOffset}s" repeatCount="indefinite" path="${pathD}" />`, `      </circle>`, `      <circle r="1.9" fill="#ffffff" opacity="0.9">`, `        <animateMotion dur="${dur}s" begin="-${beginOffset}s" repeatCount="indefinite" path="${pathD}" />`, `      </circle>`, `    </g>`);
             }
             if (edge.bidir) {
                 const revBegin = (dur * 0.5).toFixed(2);
-                layers.push(`    <path id="${revPathId}" d="${reversePathD}" fill="none" stroke="none" />`, `    <g filter="url(#wp-glow)">`, `      <circle r="3.4" fill="var(--wp-${color})" opacity="0.85">`, `        <animateMotion dur="${(dur * 1.15).toFixed(2)}s" begin="-${revBegin}s" repeatCount="indefinite" path="${reversePathD}" />`, `      </circle>`, `    </g>`);
+                layers.push(`    <path id="${revPathId}" d="${reversePathD}" fill="none" stroke="none" />`, `    <g${packetClass} filter="url(#wp-glow)">`, `      <circle r="3.4" fill="var(--wp-${color})" opacity="0.85">`, `        <animateMotion dur="${(dur * 1.15).toFixed(2)}s" begin="-${revBegin}s" repeatCount="indefinite" path="${reversePathD}" />`, `      </circle>`, `    </g>`);
             }
         }
     }
-    // Edge pill label
-    if (edge.label) {
-        const labelW = Math.max(44, legacyWidth(edge.label, 6.4) + 16);
-        const labelH = 20;
-        layers.push(`    <rect x="${Math.round(labelX - labelW / 2)}" y="${Math.round(labelY - labelH / 2)}" width="${labelW}" height="${labelH}" rx="6" class="wp-edge-label-bg" />`, `    <text x="${labelX}" y="${labelY + 3.5}" text-anchor="middle" class="wp-edge-label-text">${escXml(edge.label)}</text>`);
-    }
-    layers.push(`  </g>`);
+    layers.push(...renderEdgeLabel(le), `  </g>`);
     return layers.join("\n");
 }
-function renderNode(ln) {
+function renderEdgeLabel({ edge, labelX, labelY, labelWidth }) {
+    if (!edge.label)
+        return [];
+    const labelW = labelWidth ?? Math.max(44, legacyWidth(edge.label, 6.4) + 16);
+    const labelH = 20;
+    return [
+        `    <rect x="${Math.round(labelX - labelW / 2)}" y="${Math.round(labelY - labelH / 2)}" width="${labelW}" height="${labelH}" rx="6" class="wp-edge-label-bg" />`,
+        `    <text x="${labelX}" y="${labelY + 3.5}" text-anchor="middle" class="wp-edge-label-text">${escXml(edge.label)}</text>`,
+    ];
+}
+/**
+ * Edge under the motion engine: a static base that is complete on its own, plus overlays
+ * that only show while they move. Frame 0, reduced motion and static fallbacks therefore
+ * all show every edge.
+ */
+function renderMotionEdge(le, index, overlays) {
+    const { edge, pathD, reversePathD, color } = le;
+    const markers = `marker-end="url(#wp-arrow-${color})"` + (edge.bidir ? ` marker-start="url(#wp-arrow-${color})"` : "");
+    const [tintWidth, tintOpacity] = edge.flow === "solid" ? [2, 0.85] : [1.6, 0.42];
+    const moving = overlays.map(({ className, direction }) => `    <path d="${direction === 1 ? pathD : reversePathD}" pathLength="100" class="${className}" stroke="var(--wp-${color})" />`);
+    const label = renderEdgeLabel(le);
+    return [
+        `  <g class="wp-edge" data-edge-id="${escXml(edge.id)}">`,
+        `    <path id="wp-path-${index}" d="${pathD}" class="wp-edge-base" ${markers} />`,
+        `    <path d="${pathD}" fill="none" stroke="var(--wp-${color})" stroke-width="${tintWidth}" opacity="${tintOpacity}" />`,
+        // A comet crosses its label: behind it, it would vanish for half of a short edge.
+        ...(edge.flow === "comet" ? [...label, ...moving] : [...moving, ...label]),
+        `  </g>`,
+    ].join("\n");
+}
+/**
+ * Motion rules for the diagram's one `<style>` block. Nothing animates outside the
+ * `no-preference` query, and nothing at all when the plan fell back to static.
+ */
+function buildMotionCss({ css, fallback }, playState) {
+    if (fallback)
+        return "";
+    return `
+${css}
+.wp-led-ring{transform-box:fill-box;transform-origin:center}
+@keyframes wp-ping{0%{transform:scale(1);opacity:0.75}75%,100%{transform:scale(2.4);opacity:0}}
+@keyframes wp-breathe{0%,100%{opacity:1}50%{opacity:0.38}}
+@media (prefers-reduced-motion: no-preference){
+.wp-led-ring{animation:wp-ping 2.2s cubic-bezier(0,0,0.2,1) infinite}
+.wp-live-dot{animation:wp-breathe 2s ease-in-out infinite}
+.wp-m,.wp-led-ring,.wp-live-dot{animation-play-state:${playState}}
+}`;
+}
+function renderNode(ln, glow) {
     const { node, x, y, width, height } = ln;
     const col = node.color;
     const iconSvg = getIconMarkup(node.icon);
@@ -309,7 +365,7 @@ function renderNode(ln) {
     const pulseMarkup = node.pulse
         ? `
     <circle cx="${x + width - 14}" cy="${y + height - 14}" r="3.2" fill="var(--wp-${col})" opacity="0.35" class="wp-led-ring" />
-    <circle cx="${x + width - 14}" cy="${y + height - 14}" r="3.2" fill="var(--wp-${col})" filter="url(#wp-glow)" />`
+    <circle cx="${x + width - 14}" cy="${y + height - 14}" r="3.2" fill="var(--wp-${col})"${glow ? ' filter="url(#wp-glow)"' : ""} />`
         : "";
     const fallback = !ln.titleLines || (node.sublabel && !ln.subLine) ? measureNode(node) : undefined;
     const titleLines = ln.titleLines ?? fallback.titleLines;

@@ -4,21 +4,55 @@ All notable changes to `wirepulse` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-30
+
 ### Added
 - **Motion Engine (`src/motion/`):** `motion: parallel|cascade` and a global `flow: packet|pulse|comet|dash|solid` animate edges with CSS only, on one shared loop. Cascades follow data-flow order through fan-outs, joins, cycles and `<->` edges, at a pace the eye can follow (1.2 s per stage at normal speed). A single `flow=comet` edge also turns the engine on. Diagrams that use none of these compile to the same bytes as before.
 - **Motion Limits:** Large diagrams use simpler comets (over 64 comet edges), merged stages (over 32) or a static SVG (over 128 animated edges or 32 KiB of motion CSS). The CLI, `compileDiagram().warnings` and Studio report it.
 - **Studio MOTION Panel (`src/studio-html.ts`):** Flow, sequence and speed controls that stay in sync with the source, a reduced-motion preview and live stage and loop figures. Studio opens with the new `ai-agent-cascade` template, a 9-node, 5-stage AI agent architecture.
 - **Studio Share Link (`src/studio-html.ts`):** Downloading the SVG or copying a README snippet shows a one-line link to the `#wirepulse` Discord channel in the existing notification. No popup, and nothing is sent.
+- **Sequence Diagrams (`src/sequence-layout.ts`, #61 by `@StillnWater`):** Opt-in `mode: sequence` draws animated lifelines and message rows in declaration order, including return, self and bidirectional messages.
+- **Profile Cards (`src/profile.ts`, #60 by `@StillnWater`):** `wirepulse profile <profile.json>` generates light and dark Bento SVG cards and a ready-to-paste README snippet from local JSON.
+- **Mermaid Chained Edges (`src/mermaid.ts`, #73 by `@blazze-dev`):** `A --> B --> C` and `A & B --> C --> D & E` import every edge with its own label, style and direction instead of being skipped.
+- **Nested Compose `depends_on` (`src/compose.ts`, #85 by `@elmehdibajji45-lang`):** Reads single-line nested mappings such as `depends_on: {db: {condition: service_healthy}}`.
+- **Optional Compose Dependencies (`src/compose.ts`, #64 by `@Amaann190`):** `required: false` entries become dashed edges labeled `optional` instead of causing a warning.
+- **Streaming RAG Template (`src/templates.ts`, #46 by `@jeremyjpj0916`):** `wirepulse init --template rag` follows a query through vector search and streams tokens back to the client.
 
 ### Changed
-- **Studio Redesign (`src/studio-html.ts`):** Refreshed visual identity, a toolbar that wraps into input, appearance and export groups, and a compact mobile layout.
+- **Studio Redesign (`src/studio-html.ts`, #78):** Refreshed visual identity, a toolbar that wraps into input, appearance and export groups, and a compact mobile layout.
 
 ### Fixed
-- **Studio Interactions (`src/studio-html.ts`):** The Copy README menu is no longer clipped, zoomed diagrams stay fully scrollable, node dragging is accurate at any zoom and works on touch screens, clipboard failures are reported, paused SVG downloads warn, and the WebM export releases its object URL.
-- **MCP Theme Argument (`src/mcp.ts`, #81):** `compile_diagram` matches theme names case-insensitively and returns an error that lists the valid themes when `theme` is unknown or not a string, instead of rendering with another theme.
+- **Layout (`src/layout.ts`):**
+  - Self-loops and separate reciprocal edges get their own lanes and readable labels (#45 by `@StillnWater`).
+  - Labels on parallel reciprocal edges no longer overlap cards or each other (#58 by `@elmehdibajji45-lang`).
+  - Layer-skipping edges and their labels go around intermediate cards (#59 by `@elmehdibajji45-lang`).
+  - Detours are re-checked against every card, and their labels no longer overlap (#72 by `@jay23606`).
+  - Blocked fan-outs to an adjacent layer no longer run through sibling cards (#87 by `@StillnWater`).
+- **Parser & Dragging (`src/parser.ts`):**
+  - JSON diagrams merge duplicate nodes, create undeclared edge endpoints and report malformed entries by index (#41 by `@Lazorisnotgood`).
+  - Dragging a node in Studio finds the exact node ID and keeps labels, comments and line endings intact (#42 by `@sw1tch3roo`).
+  - Quoted labels that look like `key=value` survive parsing and dragging (#77 by `@renbudeOVO`).
+- **Mermaid Import (`src/mermaid.ts`):**
+  - Subroutine `[[ ]]` and double-circle `((( )))` shapes no longer leak delimiters into labels (#55 by `@elmehdibajji45-lang`).
+  - Arrows without surrounding spaces and lines with trailing semicolons are parsed (#57 by `@elmehdibajji45-lang`).
+- **Compose Ports (`src/compose.ts`, #56 by `@zawarudo-coder`):** Host ports are read correctly from `${VAR:-default}` interpolation.
+- **Repo Analysis (`src/repo-analyzer.ts`, `src/repo-local.ts`):**
+  - Filenames that merely contain `ast`, such as `Toast`, are no longer detected as a parser (#52 by `@elmehdibajji45-lang`).
+  - `Cargo.toml` and all four standard Compose filenames are read (#84 by `@jay23606`).
+- **Text Metrics (`src/text-metrics.ts`, #69 by `@CyberKun`):** Labels are measured, wrapped and truncated without splitting emoji or combining marks.
+- **Validator False Positives (`src/validator.ts`):**
+  - Plain text inside SVG text nodes no longer fails the CSP check; nested `<style>` is still checked (#65 by `@jay23606`).
+  - Attribute text, such as a title containing `once = true`, is no longer reported as an event handler or `javascript:` URI (#86 by `@jay23606`).
+- **MCP Server (`src/mcp.ts`):**
+  - Tool failures return `isError` with the request `id` instead of a `-32700` parse error (#44 by `@MikeiasYuri`).
+  - `compile_diagram` matches theme names case-insensitively and returns an error that lists the valid themes when `theme` is unknown or not a string (#82 by `@Siddardha-CH`, closes #81).
+- **Studio Interactions (`src/studio-html.ts`, #78):** The Copy README menu is no longer clipped, zoomed diagrams stay fully scrollable, node dragging is accurate at any zoom and works on touch screens, clipboard failures are reported, paused SVG downloads warn, and the WebM export releases its object URL.
+
+### Security
+- **Linear-Time Workspace Globs (`src/workspaces.ts`, #70 by `@elmehdibajji45-lang`, closes #68):** Replaces the backtracking matcher, which could take exponential time on crafted patterns in an analyzed repository, and adds nested braces, `?` and `[]` classes.
 
 ### Accessibility
-- **Studio (`src/studio-html.ts`):** Native modal dialogs, labelled fields, `aria-pressed` / `aria-expanded` state, Escape for the icon panel, visible focus, and reduced-motion support. Exported SVGs are unchanged.
+- **Studio (`src/studio-html.ts`, #78):** Native modal dialogs, labelled fields, `aria-pressed` / `aria-expanded` state, Escape for the icon panel, visible focus, and reduced-motion support. Exported SVGs are unchanged.
 
 ## [0.7.0] - 2026-12-25
 
