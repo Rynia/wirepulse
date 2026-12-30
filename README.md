@@ -49,8 +49,6 @@ Or paste into your AI coding agent (Claude Code, Codex, Antigravity, Cursor):
 Generate an animated architecture diagram for this repository with `npx wirepulse repo . -o docs/architecture.svg`, validate it with `npx wirepulse validate docs/architecture.svg`, and embed it in README.md.
 ```
 
-Share your diagrams, get feedback, or help shape v0.8.0 on [Discord](https://ryniastudios.com.tr/discord/github).
-
 ## Contributing
 
 > [!TIP]
