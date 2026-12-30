@@ -12,7 +12,7 @@ export const TEMPLATES: DiagramTemplate[] = [
     name: "AI Agent Cascade (Motion)",
     description: "Comet + cascade showcase: a planner fans out to memory, tools and a sandbox, then a guard joins, traces and streams the answer",
     source: `title: AI Agent Request Cascade
-subtitle: One prompt, five stages: from the user to a grounded, traced answer
+subtitle: Plain text in, animated SVG out. No JavaScript, plays right in your README.
 theme: auto
 direction: LR
 motion: cascade

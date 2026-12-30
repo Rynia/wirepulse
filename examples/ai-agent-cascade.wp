@@ -1,5 +1,5 @@
 title: AI Agent Request Cascade
-subtitle: One prompt, five stages: from the user to a grounded, traced answer
+subtitle: Plain text in, animated SVG out. No JavaScript, plays right in your README.
 theme: auto
 direction: LR
 motion: cascade

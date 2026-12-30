@@ -11,6 +11,7 @@ Discuss implementation ideas, ask questions, and meet other contributors on [Dis
 - Leave a brief comment describing your planned approach before starting, and check existing comments or linked PRs to avoid duplicate work.
 - To give more contributors a chance, please work on **one `good first issue` at a time**. If there is no progress update within 48 hours, we may reopen the issue for others.
 - First-time `wirepulse` contributors are especially welcome.
+- Looking for your first issue? [Ask on Discord ↗](https://ryniastudios.com.tr/discord/github) (optional: you never need to join Discord to contribute).
 
 ## Local Development
 

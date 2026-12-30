@@ -548,6 +548,9 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       transition: opacity 0.15s;
     }
     .toast.show { opacity: 1; }
+    /* Only the link takes clicks, and it leaves the tab order when the toast fades. */
+    .toast a { color: var(--accent); visibility: hidden; }
+    .toast.show a { visibility: visible; pointer-events: auto; }
     .toast.warn { border-left-color: var(--warn); color: var(--warn); }
     .toast.error { border-left-color: var(--error); color: var(--error); }
 
@@ -803,16 +806,30 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     }
     mermaidInput.value = BOOT.sampleMermaid;
 
+    const shareLink = document.createElement('a');
+    shareLink.href = 'https://ryniastudios.com.tr/discord/github';
+    shareLink.target = '_blank';
+    shareLink.rel = 'noopener noreferrer';
+    shareLink.textContent = 'Share it in #wirepulse ↗';
+
+    function hideToast() {
+      // Do not pull the link away from someone who is about to use it.
+      if (toastEl.matches(':hover, :focus-within')) toastEl._t = setTimeout(hideToast, 1000);
+      else toastEl.classList.remove('show');
+    }
+
+    /** kind: undefined, 'warn', 'error', or 'share' (appends the community link). */
     function showToast(msg, kind) {
       toastEl.textContent = msg;
+      if (kind === 'share') toastEl.append(' · ', shareLink);
       toastEl.classList.toggle('warn', kind === 'warn');
       toastEl.classList.toggle('error', kind === 'error');
       toastEl.classList.add('show');
       clearTimeout(toastEl._t);
-      toastEl._t = setTimeout(() => toastEl.classList.remove('show'), kind ? 6000 : 2600);
+      toastEl._t = setTimeout(hideToast, kind ? 6000 : 2600);
     }
 
-    async function copyText(text, okMsg, failMsg) {
+    async function copyText(text, okMsg, failMsg, okKind) {
       try {
         // Undefined on insecure origins, where writeText would otherwise be skipped silently.
         if (!navigator.clipboard) throw new Error('Clipboard API unavailable');
@@ -821,7 +838,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         showToast(failMsg, 'error');
         return false;
       }
-      showToast(okMsg);
+      showToast(okMsg, okKind);
       return true;
     }
 
@@ -1229,7 +1246,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       if (currentSvgPaused) {
         showToast('Downloaded a PAUSED, non-animated architecture.svg. Press Play and download again for animation.', 'warn');
       } else {
-        showToast('Downloaded pure zero-JS architecture.svg!');
+        showToast('Your SVG is ready', 'share');
       }
     };
 
@@ -1280,7 +1297,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
 
     function copySnippet(text, toastMsg) {
       setCopyMenu(false);
-      return copyText(text, toastMsg, 'Could not copy to clipboard. Check the browser clipboard permission.');
+      return copyText(text, toastMsg, 'Could not copy to clipboard. Check the browser clipboard permission.', 'share');
     }
 
     copyMenuBtn.onclick = () => setCopyMenu(!copyMenuItems.classList.contains('open'));
@@ -1292,9 +1309,9 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setCopyMenu(false);
     });
     document.getElementById('btn-copy-md-picture').onclick = () =>
-      copySnippet(getPictureSnippet(), 'Copied GitHub README <picture> + Edit link!');
+      copySnippet(getPictureSnippet(), 'Copied <picture> snippet');
     document.getElementById('btn-copy-md-markdown').onclick = () =>
-      copySnippet(getMarkdownSnippet(), 'Copied Markdown + Edit link!');
+      copySnippet(getMarkdownSnippet(), 'Copied Markdown snippet');
 
     document.getElementById('btn-export-png').onclick = async () => {
       if (!currentSvg) return;

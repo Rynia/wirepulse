@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask the community / pick a first issue on Discord
+    url: https://ryniastudios.com.tr/discord/github
+    about: Get help, share a diagram, or find a first issue. Optional, you can always open an issue here instead.

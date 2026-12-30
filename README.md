@@ -16,6 +16,8 @@ Compile architecture diagrams into animated SVGs that work directly in GitHub RE
 
 *Generated with wirepulse. The animation runs inside the SVG.* · [View diagram source](./examples/hero.wp)
 
+[Built a diagram? Share it in #wirepulse and get feedback on your architecture ↗](https://ryniastudios.com.tr/discord/github)
+
 ```bash
 npx wirepulse repo . -o architecture.svg
 npx wirepulse studio
@@ -219,6 +221,47 @@ Built-in community palettes include [Catppuccin Mocha](https://catppuccin.com/pa
 - **Motion Engine:** Add `motion: cascade` to play edges stage by stage in data-flow order, or `motion: parallel` to play them all at once. A global `flow: packet|pulse|comet|dash|solid` sets the default for every edge and `speed: slow|normal|fast` the pace (1.8, 1.2 or 0.72 s per cascade stage); an edge's own `flow=` and `speed=` always win. A single `flow=comet` edge also turns the engine on for its diagram. Edges on a cycle share one stage, and sequence diagrams follow message order. Diagrams that use none of these render exactly as before. Above 64 comet edges, comets get simpler; above 128 animated edges or 32 KiB of motion CSS, the SVG is static. The example below is [`ai-agent-cascade.wp`](examples/ai-agent-cascade.wp).
 
   ![AI Agent Cascade](./examples/ai-agent-cascade.svg)
+
+  Describe your architecture in plain text, compile it once, and the SVG animates in your GitHub README with no JavaScript, video or external requests.
+
+  <details>
+  <summary><strong>View the 28 lines of plain text that generated this SVG</strong></summary>
+
+  ```yaml
+  title: AI Agent Request Cascade
+  subtitle: Plain text in, animated SVG out. No JavaScript, plays right in your README.
+  theme: auto
+  direction: LR
+  motion: cascade
+  flow: comet
+  speed: normal
+
+  group runtime "Agent Runtime" color=violet
+  group context "Context & Tools" color=emerald
+
+  node user "User" sub="Chat / IDE" icon=user color=cyan col=0 row=0 x=70 y=142 pulse=true
+  node api "API Gateway" sub="Auth · Rate Limit" icon=shield color=blue col=0 row=1 x=70 y=302
+  node planner "Agent Planner" sub="LLM · Orchestrator" icon=sparkles color=violet badge="LLM" group=runtime col=1 row=1 x=390 y=302 pulse=true
+  node memory "Vector Memory" sub="Embeddings" icon=database color=amber group=context col=2 row=0 x=730 y=142
+  node tools "MCP Tools" sub="JSON-RPC 2.0" icon=plug color=emerald group=context col=2 row=1 x=730 y=302
+  node sandbox "Code Sandbox" sub="Isolated Exec" icon=terminal color=orange group=context col=2 row=2 x=730 y=462
+  node guard "Response Guard" sub="Citations · Policy" icon=lock color=rose col=3 row=1 x=1070 y=302
+  node trace "Trace & Evals" sub="OpenTelemetry" icon=chart color=blue col=3 row=0 x=1070 y=142
+  node answer "Streamed Answer" sub="Grounded Output" icon=check color=cyan col=3 row=2 x=1070 y=462
+
+  user -> api "prompt" color=cyan
+  api -> planner "route" color=blue
+  planner -> memory "recall" color=amber
+  planner -> tools "call" color=emerald
+  planner -> sandbox "run" color=orange
+  memory -> guard "context" color=amber
+  tools -> guard "results" color=emerald
+  sandbox -> guard "output" color=orange
+  guard -> trace "spans" color=blue
+  guard -> answer "stream" color=rose
+  ```
+
+  </details>
 
 - **Bidirectional Wires:** Use `<->` (or `bidir=true`) for two-way arrowheads and reverse-direction return packets.
 - **Themes:** `auto` (adapts seamlessly to GitHub Light & Dark via `@media (prefers-color-scheme: dark)`), `midnight`, `linear`, `blueprint`, `terminal`, `paper`, `catppuccin`, `nord`, `gruvbox`, `solarized`, `dracula`, `tokyo-night`.

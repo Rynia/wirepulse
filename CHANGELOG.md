@@ -8,6 +8,7 @@ All notable changes to `wirepulse` will be documented in this file.
 - **Motion Engine (`src/motion/`):** `motion: parallel|cascade` and a global `flow: packet|pulse|comet|dash|solid` animate edges with CSS only, on one shared loop. Cascades follow data-flow order through fan-outs, joins, cycles and `<->` edges, at a pace the eye can follow (1.2 s per stage at normal speed). A single `flow=comet` edge also turns the engine on. Diagrams that use none of these compile to the same bytes as before.
 - **Motion Limits:** Large diagrams use simpler comets (over 64 comet edges), merged stages (over 32) or a static SVG (over 128 animated edges or 32 KiB of motion CSS). The CLI, `compileDiagram().warnings` and Studio report it.
 - **Studio MOTION Panel (`src/studio-html.ts`):** Flow, sequence and speed controls that stay in sync with the source, a reduced-motion preview and live stage and loop figures. Studio opens with the new `ai-agent-cascade` template, a 9-node, 5-stage AI agent architecture.
+- **Studio Share Link (`src/studio-html.ts`):** Downloading the SVG or copying a README snippet shows a one-line link to the `#wirepulse` Discord channel in the existing notification. No popup, and nothing is sent.
 
 ### Changed
 - **Studio Redesign (`src/studio-html.ts`):** Refreshed visual identity, a toolbar that wraps into input, appearance and export groups, and a compact mobile layout.
