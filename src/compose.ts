@@ -73,6 +73,92 @@ function stripQuotes(s: string): string {
   return t;
 }
 
+function splitTopLevelColon(entry: string): [string, string] | null {
+  let quote: "'" | '"' | null = null;
+  let escaped = false;
+  for (let i = 0; i < entry.length; i++) {
+    const ch = entry[i];
+    if (quote === '"') {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        quote = null;
+      }
+      continue;
+    }
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === ":") {
+      return [entry.slice(0, i).trim(), entry.slice(i + 1).trim()];
+    }
+  }
+  return null;
+}
+
+/**
+ * Split a YAML flow mapping (`{a: ..., b: ...}`) into top-level comma-separated entries
+ * in linear time, tracking single/double quotes and nested brace/bracket depth.
+ */
+function parseFlowMappingEntries(raw: string): { entries: string[]; unclosed: boolean; trailing: boolean } {
+  const entries: string[] = [];
+  let quote: "'" | '"' | null = null;
+  let escaped = false;
+  let braceDepth = 0;
+  let bracketDepth = 0;
+  let entryStart = 1;
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (quote === '"') {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        quote = null;
+      }
+      continue;
+    }
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "{") {
+      braceDepth++;
+      if (braceDepth === 1) entryStart = i + 1;
+    } else if (ch === "}") {
+      braceDepth--;
+      if (braceDepth === 0) {
+        const tail = raw.slice(entryStart, i).trim();
+        if (tail) entries.push(tail);
+        return { entries, unclosed: false, trailing: raw.slice(i + 1).trim().length > 0 };
+      }
+    } else if (ch === "[") {
+      bracketDepth++;
+    } else if (ch === "]" && bracketDepth > 0) {
+      bracketDepth--;
+    } else if (ch === "," && braceDepth === 1 && bracketDepth === 0) {
+      const item = raw.slice(entryStart, i).trim();
+      if (item) entries.push(item);
+      entryStart = i + 1;
+    }
+  }
+
+  const tail = raw.slice(entryStart).trim();
+  if (tail) entries.push(tail);
+  return { entries, unclosed: true, trailing: false };
+}
+
 /**
  * Detect whether raw text looks like a Docker Compose YAML file.
  */
@@ -224,15 +310,17 @@ export function parseDockerCompose(
   // Keep a condition and `required: false` for the edge label; report other options that change behavior
   // but have no place in the diagram.
   const readDependencyOption = (entry: string): void => {
-    const option = /^([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(entry);
-    const value = option ? stripQuotes(option[2]) : "";
-    const label = option?.[1] === "condition" ? CONDITION_LABELS.get(value) : undefined;
+    const split = splitTopLevelColon(entry);
+    const key = split ? stripQuotes(split[0]) : "";
+    const validKey = /^[A-Za-z0-9_.-]+$/.test(key);
+    const value = split ? stripQuotes(split[1]) : "";
+    const label = validKey && key === "condition" ? CONDITION_LABELS.get(value) : undefined;
     if (label && current && dependency !== null) {
       (current.dependencyLabels ??= new Map()).set(dependency, label);
-    } else if (option?.[1] === "required" && value === "false" && current && dependency !== null) {
+    } else if (validKey && key === "required" && value === "false" && current && dependency !== null) {
       (current.optionalDependencies ??= new Set()).add(dependency);
-    } else if (!option || DEFAULT_DEPENDENCY_OPTIONS.get(option[1]) !== value) {
-      warn(`\`depends_on\` option \`${option ? option[1] : entry}\` is not represented in the diagram`);
+    } else if (!validKey || DEFAULT_DEPENDENCY_OPTIONS.get(key) !== value) {
+      warn(`\`depends_on\` option \`${validKey ? key : entry}\` is not represented in the diagram`);
     }
   };
 
@@ -312,10 +400,13 @@ export function parseDockerCompose(
             if (mapMatch) {
               add(mapMatch[1]);
               const rest = mapMatch[2].trim();
-              const inline = /^\{(.*)\}$/.exec(rest);
-              if (section === "depends_on" && inline) {
-                for (const part of inline[1].split(",")) {
-                  if (part.trim()) readDependencyOption(part.trim());
+              if (section === "depends_on" && rest.startsWith("{")) {
+                const parsed = parseFlowMappingEntries(rest);
+                if (parsed.unclosed || parsed.trailing) {
+                  warn(`Unclosed \`depends_on\` flow mapping for \`${mapMatch[1]}\``);
+                }
+                for (const part of parsed.entries) {
+                  readDependencyOption(part);
                 }
               } else if (section === "depends_on" && rest && !/^&\S+$/.test(rest)) {
                 warn(`Inline \`depends_on\` options for \`${mapMatch[1]}\` are not represented in the diagram`);
@@ -403,8 +494,13 @@ export function parseDockerCompose(
         warn(`\`${lost[1]}\` is not supported; its relationships or settings are missing`);
       }
       const flow = /^(depends_on|ports|networks|volumes)\s*:\s*(\S.*)$/.exec(clean);
-      // Inline forms the branches below read: `[...]` for everything except ports.
-      if (flow && !/^&\S+$/.test(flow[2]) && (flow[1] === "ports" || !/^\[.*\]$/.test(flow[2]))) {
+      // Inline forms the branches below read: `[...]` for lists and `{...}` for `depends_on`.
+      if (
+        flow &&
+        !/^&\S+$/.test(flow[2]) &&
+        (flow[1] === "ports" ||
+          (flow[1] === "depends_on" ? !/^(\[.*\]|\{.*)$/.test(flow[2]) : !/^\[.*\]$/.test(flow[2])))
+      ) {
         warn(`Inline \`${flow[1]}\` value is not parsed`);
       }
 
@@ -439,12 +535,46 @@ export function parseDockerCompose(
 
       if (/^depends_on\s*:/.test(clean)) {
         const inlineMatch = /^depends_on\s*:\s*\[(.*)\]$/.exec(clean);
+        const flowMapMatch = /^depends_on\s*:\s*(\{.*)$/.exec(clean);
         if (inlineMatch) {
           for (const item of inlineMatch[1].split(",")) {
             const dep = stripQuotes(item);
             if (dep) addDependency(dep);
           }
           section = null;
+        } else if (flowMapMatch) {
+          const parsed = parseFlowMappingEntries(flowMapMatch[1]);
+          if (parsed.unclosed || parsed.trailing) {
+            warn("Unclosed or multi-line `depends_on` flow mapping is only partly supported");
+          }
+          for (const entry of parsed.entries) {
+            const pair = splitTopLevelColon(entry);
+            const dep = pair ? stripQuotes(pair[0]) : "";
+            if (!pair || !dep) {
+              warn("Unparsed `depends_on` entry ignored");
+              continue;
+            }
+            if (dep === "<<") {
+              warn("`<<` is not supported in `depends_on`");
+              continue;
+            }
+            addDependency(dep);
+            const rest = pair[1];
+            if (rest.startsWith("{")) {
+              const nested = parseFlowMappingEntries(rest);
+              if (nested.unclosed || nested.trailing) {
+                warn(`Unclosed \`depends_on\` flow mapping for \`${dep}\``);
+              }
+              for (const opt of nested.entries) {
+                readDependencyOption(opt);
+              }
+            } else if (rest && !/^&\S+$/.test(rest)) {
+              warn(`Inline \`depends_on\` options for \`${dep}\` are not represented in the diagram`);
+            }
+          }
+          section = parsed.unclosed ? "depends_on" : null;
+          sectionIndent = indent;
+          dependsOnChildIndent = null;
         } else {
           section = "depends_on";
           sectionIndent = indent;

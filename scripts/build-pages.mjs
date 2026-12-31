@@ -27,12 +27,18 @@ const browserModules = [
   "workspaces.js",
 ];
 
+// The motion engine is browser-safe as a whole; its folder structure must survive the copy.
+for (const file of fs.readdirSync(path.join(distDir, "motion"), { recursive: true })) {
+  if (file.endsWith(".js")) browserModules.push(path.join("motion", file));
+}
+
 for (const file of browserModules) {
   const src = path.join(distDir, file);
   const dst = path.join(appDir, file);
   if (!fs.existsSync(src)) {
     throw new Error(`Missing compiled module: ${src}. Run \`npm run build\` first.`);
   }
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
   fs.copyFileSync(src, dst);
 }
 

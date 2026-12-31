@@ -7,6 +7,16 @@ const INERT_TEXT_ELEMENTS = new Set(["text", "tspan", "title"]);
 const TAG_RE = /<(?:"[^"]*"|'[^']*'|[^'">])*>/y;
 /** Captures the closing-slash flag and the local name (namespace prefix dropped). */
 const TAG_NAME_RE = /^<(\/?)\s*(?:[A-Za-z_][\w.-]*:)?([A-Za-z_][\w.-]*)/;
+/**
+ * One attribute (name, '=' and its value) inside a tag. Matching attribute by
+ * attribute keeps a quote inside one value from being read as the start of another.
+ */
+const ATTRIBUTE_RE = /([^\s=/>"']+)(\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)/g;
+
+/** Replacement for ATTRIBUTE_RE: empty an aria-label value, keep every other attribute. */
+function blankAriaLabel(attr: string, name: string, eq: string): string {
+  return name.toLowerCase() === "aria-label" ? `${name}${eq}""` : attr;
+}
 
 /**
  * Return the SVG with character data inside <text>, <tspan> and <title> removed.
@@ -16,8 +26,10 @@ const TAG_NAME_RE = /^<(\/?)\s*(?:[A-Za-z_][\w.-]*:)?([A-Za-z_][\w.-]*)/;
  * whatever its namespace prefix, because that content is CSS.
  * If the markup is malformed or uses constructs this scanner does not model
  * (such as a DOCTYPE), the rest of the input is kept unchanged so no hazard is hidden.
+ * When `blankLabels` is set, the value of each aria-label attribute is also emptied
+ * (per attribute, inside its own tag), because it holds the diagram title, which is plain text.
  */
-function stripInertText(svg: string): string {
+function stripInertText(svg: string, blankLabels = false): string {
   const stack: string[] = [];
   let out = "";
 
@@ -75,7 +87,7 @@ function stripInertText(svg: string): string {
       break;
     }
     const tag = m[0];
-    out += tag;
+    out += blankLabels ? tag.replace(ATTRIBUTE_RE, blankAriaLabel) : tag;
     i = lt + tag.length;
 
     const nm = TAG_NAME_RE.exec(tag);
@@ -130,8 +142,13 @@ export function validateSvg(svg: string): ValidationResult {
 
   // Plain text inside <text>/<tspan>/<title> is inert, so text-based checks skip it.
   const markup = stripInertText(trimmed);
+  // The diagram title is copied into aria-label. Its value is plain text, so the
+  // event-handler and javascript: checks run on markup with only aria-label values
+  // emptied. The quote before an attribute name counts as a boundary, so
+  // `x="1"onclick=` (no XML whitespace) is still detected.
+  const markupNoLabels = stripInertText(trimmed, true);
 
-  if (/\son[a-z]+\s*=/i.test(markup)) {
+  if (/[\s"']on[a-z]+\s*=/i.test(markupNoLabels)) {
     issues.push({
       severity: "error",
       code: "inline-event-handler",
@@ -139,7 +156,7 @@ export function validateSvg(svg: string): ValidationResult {
     });
   }
 
-  if (/javascript\s*:/i.test(markup)) {
+  if (/javascript\s*:/i.test(markupNoLabels)) {
     issues.push({
       severity: "error",
       code: "javascript-uri",

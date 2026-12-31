@@ -53,6 +53,14 @@ const ICONS = {
   star: icon('<path d="M8 2l1.8 3.8 4.2.5-3.1 2.9.8 4.1L8 11.2l-3.7 2.1.8-4.1L2 6.3l4.2-.5z"/>'),
 };
 
+/** One row of the MOTION panel. Each button writes `<key>: <value>` into the source. */
+function motionRow(label: string, key: string, values: string[]): string {
+  const buttons = values
+    .map((value) => `<button data-motion-key="${key}" data-motion-value="${value}" aria-pressed="false">${value[0].toUpperCase()}${value.slice(1)}</button>`)
+    .join("");
+  return `<div class="motion-row"><span aria-hidden="true">${label}</span><div class="segmented" role="group" aria-label="${label}">${buttons}</div></div>`;
+}
+
 export function buildStudioHtml(opts: StudioHtmlOptions): string {
   const mode = opts.mode ?? "server";
   const moduleImportPath = opts.moduleImportPath ?? "./app/browser-core.js";
@@ -96,7 +104,11 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         validation,
         nodeCount: spec.nodes.length,
         edgeCount: spec.edges.length,
+        motion: WP.describeMotion(spec, payload.speedMultiplier || 1),
       };
+    }
+    async function apiSetMotion(payload) {
+      return { source: WP.updateMotionInSource(payload.source, payload.key, payload.value) };
     }
     async function apiMoveNode(payload) {
       return {
@@ -122,6 +134,14 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     }
     async function apiMoveNode(payload) {
       const res = await fetch('/api/move-node', {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: JSON.stringify(payload),
+      });
+      return await res.json();
+    }
+    async function apiSetMotion(payload) {
+      const res = await fetch('/api/set-motion', {
         method: 'POST',
         headers: apiHeaders(),
         body: JSON.stringify(payload),
@@ -318,6 +338,38 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     }
     .errors-panel.visible { display: block; }
 
+    /* Motion panel */
+    .motion-panel { flex: none; border-top: 1px solid var(--border); font-size: 12px; }
+    .motion-panel summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      cursor: pointer;
+      font: 600 11px var(--mono);
+      letter-spacing: 0.08em;
+      list-style: none;
+    }
+    .motion-panel summary::-webkit-details-marker { display: none; }
+    .motion-panel summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .motion-panel summary .ico { color: var(--muted); }
+    .motion-panel[open] summary .ico { transform: rotate(180deg); }
+    .motion-body { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 10px; }
+    .motion-row { display: flex; align-items: center; gap: 8px; }
+    .motion-row > span { flex: none; width: 60px; color: var(--muted); }
+    .motion-row .segmented { flex: 1; min-width: 0; }
+    .motion-row button { --control-h: 26px; flex: 1; min-width: 0; padding: 0 2px; font-size: 11.5px; }
+    .motion-toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .motion-toggle input { width: 14px; height: 14px; padding: 0; accent-color: var(--accent); }
+    .motion-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
+    #motion-status { font: 11px/1.5 var(--mono); color: var(--muted); }
+    #btn-motion-reset { --control-h: 26px; font-size: 11.5px; }
+    #btn-motion-reset[hidden] { display: none; }
+    /* Studio-only stand-in for prefers-reduced-motion; exports are taken without this class. */
+    .preview-reduced .wp-m { display: none; }
+    .preview-reduced :is(.wp-edge-flow, .wp-led-ring, .wp-live-dot) { animation: none !important; }
+    .preview-reduced .wp-sequence-packets { display: none; }
+
     /* Preview */
     .preview-pane {
       display: flex;
@@ -496,6 +548,9 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       transition: opacity 0.15s;
     }
     .toast.show { opacity: 1; }
+    /* Only the link takes clicks, and it leaves the tab order when the toast fades. */
+    .toast a { color: var(--accent); visibility: hidden; }
+    .toast.show a { visibility: visible; pointer-events: auto; }
     .toast.warn { border-left-color: var(--warn); color: var(--warn); }
     .toast.error { border-left-color: var(--error); color: var(--error); }
 
@@ -514,7 +569,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     @media (max-width: 640px) {
       .app { grid-template-rows: auto minmax(0, 1fr) 24px; }
       button, select, input, a.btn-link { --control-h: 36px; }
-      .quick-btn, .icon-chip { --control-h: 32px; }
+      .quick-btn, .icon-chip, .motion-row button, #btn-motion-reset { --control-h: 32px; }
       /* Flatten the wrappers so three rows can be filled in DOM (and therefore tab) order. */
       .topbar { gap: 6px; padding: 8px; }
       .topbar .toolbar-end, .topbar .toolbar-group { display: contents; }
@@ -603,6 +658,19 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
           </div>
         </div>
         <textarea id="dsl-editor" spellcheck="false" aria-label="Wirepulse Diagram DSL Editor"></textarea>
+        <details id="motion-panel" class="motion-panel" open>
+          <summary>MOTION${ICONS.chevron}</summary>
+          <div class="motion-body">
+            ${motionRow("Flow", "flow", ["packet", "pulse", "comet", "dash", "solid"])}
+            ${motionRow("Sequence", "motion", ["parallel", "cascade"])}
+            ${motionRow("Speed", "speed", ["slow", "normal", "fast"])}
+            <label class="motion-toggle" title="Studio preview only. Exported SVGs follow each viewer's own setting."><input type="checkbox" id="motion-reduced" />Preview reduced motion</label>
+            <div class="motion-foot">
+              <span id="motion-status" role="status"></span>
+              <button id="btn-motion-reset" title="Remove motion: and flow: from the source" hidden>Reset</button>
+            </div>
+          </div>
+        </details>
         <div id="errors-panel" class="errors-panel" role="status"></div>
       </section>
 
@@ -715,6 +783,11 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     const repoError = document.getElementById('repo-error');
     const btnRepoGenerate = document.getElementById('btn-repo-generate');
 
+    const motionPanel = document.getElementById('motion-panel');
+    const motionButtons = motionPanel.querySelectorAll('[data-motion-key]');
+    const motionStatus = document.getElementById('motion-status');
+    const btnMotionReset = document.getElementById('btn-motion-reset');
+
     let currentSvg = '';
     let currentSvgPaused = false;
     let isPaused = false;
@@ -733,16 +806,30 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
     }
     mermaidInput.value = BOOT.sampleMermaid;
 
+    const shareLink = document.createElement('a');
+    shareLink.href = 'https://ryniastudios.com.tr/discord/github';
+    shareLink.target = '_blank';
+    shareLink.rel = 'noopener noreferrer';
+    shareLink.textContent = 'Share it in #wirepulse ↗';
+
+    function hideToast() {
+      // Do not pull the link away from someone who is about to use it.
+      if (toastEl.matches(':hover, :focus-within')) toastEl._t = setTimeout(hideToast, 1000);
+      else toastEl.classList.remove('show');
+    }
+
+    /** kind: undefined, 'warn', 'error', or 'share' (appends the community link). */
     function showToast(msg, kind) {
       toastEl.textContent = msg;
+      if (kind === 'share') toastEl.append(' · ', shareLink);
       toastEl.classList.toggle('warn', kind === 'warn');
       toastEl.classList.toggle('error', kind === 'error');
       toastEl.classList.add('show');
       clearTimeout(toastEl._t);
-      toastEl._t = setTimeout(() => toastEl.classList.remove('show'), kind ? 6000 : 2600);
+      toastEl._t = setTimeout(hideToast, kind ? 6000 : 2600);
     }
 
-    async function copyText(text, okMsg, failMsg) {
+    async function copyText(text, okMsg, failMsg, okKind) {
       try {
         // Undefined on insecure origins, where writeText would otherwise be skipped silently.
         if (!navigator.clipboard) throw new Error('Clipboard API unavailable');
@@ -751,7 +838,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         showToast(failMsg, 'error');
         return false;
       }
-      showToast(okMsg);
+      showToast(okMsg, okKind);
       return true;
     }
 
@@ -822,7 +909,8 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
 
         const diagnostics = (data.errors || [])
           .map((e) => 'Line ' + e.line + ': ' + e.message)
-          .concat(importWarnings.map((w) => 'Import warning, Mermaid line ' + w.line + ': ' + w.message));
+          .concat(importWarnings.map((w) => 'Import warning, Mermaid line ' + w.line + ': ' + w.message))
+          .concat((data.motion?.warnings || []).map((w) => 'Motion: ' + w.message));
         const diagnosticText = diagnostics.join(String.fromCharCode(10));
         if (errorsPanel.textContent !== diagnosticText) errorsPanel.textContent = diagnosticText;
         errorsPanel.style.whiteSpace = 'pre-line';
@@ -839,10 +927,64 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
         sizeStatus.textContent = ((val?.bytes || currentSvg.length) / 1024).toFixed(1) + ' KB';
         countsStatus.textContent =
           (data.nodeCount || 0) + ' nodes · ' + (data.edgeCount || 0) + ' edges';
+        if (data.motion) showMotion(data.motion);
       } catch (err) {
         showToast('Render error: ' + err.message);
       }
     }
+
+    function motionSummary(motion) {
+      if (!motion.enabled) return 'Classic animation. Pick a flow or sequence.';
+      const parts = motion.stages
+        ? [motion.stages + (motion.stages === 1 ? ' stage' : ' stages'), (motion.loopMs / 1000).toFixed(1) + 's loop']
+        : ['Static'];
+      parts.push('Zero JS');
+      // Explains why a new global flow may leave some edges as they are.
+      if (motion.overrides) parts.push(motion.overrides + (motion.overrides === 1 ? ' edge sets' : ' edges set') + ' own flow');
+      return parts.join(' · ');
+    }
+
+    // The source is the only state: the panel shows what the last render parsed from it.
+    function showMotion(motion) {
+      const current = {
+        flow: motion.enabled ? motion.flow : null,
+        motion: motion.enabled ? motion.mode : null,
+        speed: motion.speed,
+      };
+      motionButtons.forEach((btn) => {
+        btn.setAttribute('aria-pressed', String(current[btn.dataset.motionKey] === btn.dataset.motionValue));
+      });
+      btnMotionReset.hidden = !motion.directives;
+      const summary = motionSummary(motion);
+      if (motionStatus.textContent !== summary) motionStatus.textContent = summary;
+    }
+
+    async function setMotion(changes) {
+      let source = editor.value;
+      for (const [key, value] of changes) {
+        const updated = await apiSetMotion({ source, key, value });
+        if (typeof updated.source !== 'string') {
+          showToast('Could not update the source' + (updated.error ? ': ' + updated.error : ''), 'error');
+          return;
+        }
+        source = updated.source;
+      }
+      editor.value = source;
+      await renderNow();
+    }
+    motionButtons.forEach((btn) => {
+      btn.addEventListener('click', () => setMotion([[btn.dataset.motionKey, btn.dataset.motionValue]]));
+    });
+    btnMotionReset.addEventListener('click', async () => {
+      await setMotion([['motion', null], ['flow', null]]);
+      // The button is hidden now, so hand its focus on.
+      motionPanel.querySelector('summary').focus();
+    });
+    document.getElementById('motion-reduced').addEventListener('change', (e) => {
+      svgContainer.classList.toggle('preview-reduced', e.target.checked);
+    });
+    // Stacked layout: leave the room to the editor until the panel is asked for.
+    if (window.matchMedia('(max-width: 960px)').matches) motionPanel.open = false;
 
     function scheduleRender() {
       clearTimeout(renderTimer);
@@ -1104,7 +1246,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       if (currentSvgPaused) {
         showToast('Downloaded a PAUSED, non-animated architecture.svg. Press Play and download again for animation.', 'warn');
       } else {
-        showToast('Downloaded pure zero-JS architecture.svg!');
+        showToast('Your SVG is ready', 'share');
       }
     };
 
@@ -1155,7 +1297,7 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
 
     function copySnippet(text, toastMsg) {
       setCopyMenu(false);
-      return copyText(text, toastMsg, 'Could not copy to clipboard. Check the browser clipboard permission.');
+      return copyText(text, toastMsg, 'Could not copy to clipboard. Check the browser clipboard permission.', 'share');
     }
 
     copyMenuBtn.onclick = () => setCopyMenu(!copyMenuItems.classList.contains('open'));
@@ -1167,9 +1309,9 @@ export function buildStudioHtml(opts: StudioHtmlOptions): string {
       if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setCopyMenu(false);
     });
     document.getElementById('btn-copy-md-picture').onclick = () =>
-      copySnippet(getPictureSnippet(), 'Copied GitHub README <picture> + Edit link!');
+      copySnippet(getPictureSnippet(), 'Copied <picture> snippet');
     document.getElementById('btn-copy-md-markdown').onclick = () =>
-      copySnippet(getMarkdownSnippet(), 'Copied Markdown + Edit link!');
+      copySnippet(getMarkdownSnippet(), 'Copied Markdown snippet');
 
     document.getElementById('btn-export-png').onclick = async () => {
       if (!currentSvg) return;

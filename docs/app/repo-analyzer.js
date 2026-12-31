@@ -1,4 +1,6 @@
 import { collectWorkspacePackages, describeWorkspaceSource, discoverWorkspaceDirs, resolveWorkspaceGlobs, } from "./workspaces.js";
+/** Root Compose filenames, in precedence order (local and remote analysis). */
+export const COMPOSE_FILE_NAMES = ["docker-compose.yml", "compose.yml", "compose.yaml", "docker-compose.yaml"];
 const MAX_WORKSPACE_PACKAGES = 12;
 const FETCH_CONCURRENCY = 4;
 const MAX_INTERNAL_EDGES = 16;
@@ -152,7 +154,7 @@ export function generateWirepulseFromSnapshot(snapshot, options = {}) {
         addComp(c);
     // Fallback Core Engine if this is a library/compiler/CLI repo (like wirepulse itself!)
     if (!components.some((c) => c.layer === "core")) {
-        const hasParser = hasFileMatching(lowerFiles, /parser|lexer|ast/);
+        const hasParser = hasFileMatching(lowerFiles, /parser|lexer|(?:^|[/\\._-])ast(?:$|[/\\._-])/);
         const hasRenderer = hasFileMatching(lowerFiles, /render|compiler|generator|builder/);
         if (hasParser && hasRenderer) {
             addComp({ id: "parser", label: "DSL / AST Parser", sublabel: "Lexer & Validation", icon: "code", color: "violet", layer: "core", pulse: true });
@@ -512,6 +514,10 @@ export async function analyzeGitHubRepo(repoInput, options = {}) {
         // Non-fatal; continue with manifests
     }
     const lowerSet = new Set(allFiles.map((f) => f.toLowerCase()));
+    // raw.githubusercontent.com paths are case-sensitive: request root manifests by their exact tree path.
+    const rootPaths = new Map(allFiles.filter((f) => !f.includes("/")).map((f) => [f.toLowerCase(), f]));
+    const cargoPath = rootPaths.get("cargo.toml");
+    const composePath = COMPOSE_FILE_NAMES.map((name) => rootPaths.get(name)).find((p) => p !== undefined);
     const [pkgRaw, reqRaw, goRaw, cargoRaw, composeRaw] = await Promise.all([
         lowerSet.size === 0 || lowerSet.has("package.json")
             ? fetchRawFile(fetchFn, ref.owner, ref.repo, branch, "package.json")
@@ -522,12 +528,8 @@ export async function analyzeGitHubRepo(repoInput, options = {}) {
                 ? fetchRawFile(fetchFn, ref.owner, ref.repo, branch, "pyproject.toml")
                 : Promise.resolve(undefined),
         lowerSet.has("go.mod") ? fetchRawFile(fetchFn, ref.owner, ref.repo, branch, "go.mod") : Promise.resolve(undefined),
-        lowerSet.has("cargo.toml") ? fetchRawFile(fetchFn, ref.owner, ref.repo, branch, "cargo.toml") : Promise.resolve(undefined),
-        lowerSet.has("docker-compose.yml")
-            ? fetchRawFile(fetchFn, ref.owner, ref.repo, branch, "docker-compose.yml")
-            : lowerSet.has("compose.yml")
-                ? fetchRawFile(fetchFn, ref.owner, ref.repo, branch, "compose.yml")
-                : Promise.resolve(undefined),
+        cargoPath ? fetchRawFile(fetchFn, ref.owner, ref.repo, branch, cargoPath) : Promise.resolve(undefined),
+        composePath ? fetchRawFile(fetchFn, ref.owner, ref.repo, branch, composePath) : Promise.resolve(undefined),
     ]);
     let packageJson;
     if (pkgRaw) {

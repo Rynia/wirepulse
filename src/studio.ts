@@ -4,7 +4,8 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { convertMermaidWithWarnings } from "./mermaid.js";
-import { parseDiagram, updateNodeGridInSource } from "./parser.js";
+import { describeMotion } from "./motion/index.js";
+import { parseDiagram, updateMotionInSource, updateNodeGridInSource } from "./parser.js";
 import { analyzeGitHubRepo } from "./repo-analyzer.js";
 import { renderSvg } from "./renderer.js";
 import { buildStudioHtml } from "./studio-html.js";
@@ -169,6 +170,7 @@ export function startStudioServer(opts: StudioServerOptions): Promise<RunningStu
             validation,
             nodeCount: spec.nodes.length,
             edgeCount: spec.edges.length,
+            motion: describeMotion(spec, speedMultiplier),
           })
         );
       } catch (err) {
@@ -193,6 +195,26 @@ export function startStudioServer(opts: StudioServerOptions): Promise<RunningStu
         const updatedSource = updateNodeGridInSource(source, nodeId, col, row);
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ source: updatedSource }));
+      } catch (err) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({ error: err instanceof Error ? err.message : String(err) })
+        );
+      }
+      return;
+    }
+
+    if (req.method === "POST" && reqUrl.pathname === "/api/set-motion") {
+      try {
+        const body = await readJsonBody(req);
+        const source = typeof body.source === "string" ? body.source : "";
+        const { key, value } = body;
+        const valid =
+          (key === "motion" || key === "flow" || key === "speed") &&
+          (value === null || (typeof value === "string" && /^[a-z]+$/.test(value)));
+        if (!valid) throw new Error("Expected key motion, flow or speed and a word or null as value.");
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ source: updateMotionInSource(source, key, value) }));
       } catch (err) {
         res.writeHead(400, { "Content-Type": "application/json" });
         res.end(

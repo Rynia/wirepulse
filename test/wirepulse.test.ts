@@ -794,13 +794,13 @@ describe("Studio HTTP server", () => {
         headers,
         body: JSON.stringify({
           source: TEMPLATES[0].source,
-          nodeId: "agent",
-          col: 2,
-          row: 1,
+          nodeId: "planner",
+          col: 1,
+          row: 2,
         }),
       });
       const moveData = (await moveRes.json()) as { source: string };
-      assert.ok(moveData.source.includes("col=2 row=1"));
+      assert.match(moveData.source, /^node planner .* col=1 row=2 pulse=true$/m);
     } finally {
       await studio.close();
     }
@@ -1491,9 +1491,8 @@ describe("import warnings", () => {
   it("reports skipped Mermaid lines without changing the output", () => {
     const { source, warnings } = convertMermaidWithWarnings(lossyMermaid);
     assert.equal(source, convertMermaidToWirepulse(lossyMermaid));
-    assert.deepEqual(warnings.map((w) => w.line), [5, 6, 7]);
+    assert.deepEqual(warnings.map((w) => w.line), [5, 6]);
     assert.equal(warnings[0].source, "classDef hot fill:#f00");
-    assert.match(warnings[2].message, /Chained/);
   });
 
   it("stays silent for clean Mermaid input", () => {

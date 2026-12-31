@@ -10,6 +10,7 @@ import type {
   FlowStyle,
   LayoutDirection,
   LayoutMode,
+  MotionMode,
   ParseError,
   ParseResult,
   ThemeName,
@@ -17,7 +18,7 @@ import type {
 
 const VALID_ACCENTS = new Set<string>(ACCENT_NAMES);
 const VALID_THEMES = new Set<string>(THEME_NAMES);
-const VALID_FLOWS = new Set<string>(["packet", "dash", "pulse", "solid"]);
+const VALID_FLOWS = new Set<string>(["packet", "dash", "pulse", "comet", "solid"]);
 const VALID_SPEEDS = new Set<string>(["slow", "normal", "fast"]);
 const VALID_CURVES = new Set<string>(["smooth", "ortho", "straight"]);
 
@@ -39,10 +40,29 @@ function parseTheme(val: string | undefined): ThemeName {
   return VALID_THEMES.has(lower) ? (lower as ThemeName) : "auto";
 }
 
-function parseFlow(val: string | undefined): FlowStyle {
-  if (!val) return "packet";
+function parseFlow(val: unknown): FlowStyle | undefined {
+  if (typeof val !== "string") return undefined;
   const lower = val.toLowerCase();
-  return VALID_FLOWS.has(lower) ? (lower as FlowStyle) : "packet";
+  return VALID_FLOWS.has(lower) ? (lower as FlowStyle) : undefined;
+}
+
+function parseMotion(val: unknown): MotionMode | undefined {
+  if (typeof val !== "string") return undefined;
+  const lower = val.toLowerCase();
+  return lower === "parallel" || lower === "cascade" ? lower : undefined;
+}
+
+const UNKNOWN_MOTION = "Unknown motion. Use parallel or cascade.";
+const UNKNOWN_FLOW = "Unknown flow. Use packet, pulse, comet, dash, or solid.";
+
+/**
+ * Settles every edge's flow once the whole source has been read, since a global `flow:`
+ * may follow the edges it applies to. An edge's own flow always wins.
+ */
+function resolveFlows(spec: DiagramSpec, ownFlows: ReadonlyMap<DiagramEdge, FlowStyle>): void {
+  for (const edge of spec.edges) {
+    edge.flow = ownFlows.get(edge) ?? spec.flow ?? "packet";
+  }
 }
 
 function parseSpeed(val: string | undefined): FlowSpeed | undefined {
@@ -63,18 +83,25 @@ function parseBool(val: string | undefined): boolean {
   return lower === "true" || lower === "1" || lower === "yes";
 }
 
+/** `motion` and `flow` came later, so a node called "flow:" in an existing edge is still an edge. */
+const HEADER_RE =
+  /^(title|subtitle|theme|mode|direction|speed|(?:motion|flow)(?!\s*:\s*<?--?>))\s*:\s*(.+)$/i;
+
+type LineToken = { value: string; start: number; end: number; fullyQuoted: boolean };
+
 /**
  * Scan a DSL line, keeping decoded tokens and their original source spans.
  */
 function scanLineTokens(line: string) {
-  const tokens: Array<{ value: string; start: number; end: number }> = [];
+  const tokens: LineToken[] = [];
   let current = "";
   let start = -1;
   let quote: '"' | "'" | null = null;
+  let fullyQuoted = false;
 
   const finishToken = (end: number) => {
     if (start === -1) return;
-    tokens.push({ value: current, start, end });
+    tokens.push({ value: current, start, end, fullyQuoted: fullyQuoted && quote === null });
     current = "";
     start = -1;
   };
@@ -106,10 +133,12 @@ function scanLineTokens(line: string) {
 
     if (start === -1) start = i;
     if (ch === '"' || ch === "'") {
+      fullyQuoted = i === start;
       quote = ch;
       continue;
     }
 
+    fullyQuoted = false;
     current += ch;
   }
 
@@ -117,31 +146,29 @@ function scanLineTokens(line: string) {
   return { tokens, closed: quote === null };
 }
 
-function tokenizeLine(line: string): string[] {
-  return scanLineTokens(line).tokens.map((token) => token.value).filter(Boolean);
-}
-
 function attributeKey(token: string): string | undefined {
   return /^([a-zA-Z_][a-zA-Z0-9_-]*)=/.exec(token)?.[1].toLowerCase();
 }
 
-function splitKeyValues(tokens: string[]): {
-  positionals: string[];
-  attrs: Record<string, string>;
-} {
+function splitKeyValues(tokens: LineToken[], positionalSlots: number) {
   const positionals: string[] = [];
   const attrs: Record<string, string> = {};
+  const keys = new Map<LineToken, string>();
 
+  // Reserve the label slot in either order. A fully quoted "label=..." can itself be text.
+  const hasLabel = tokens.some((tok) => !tok.fullyQuoted && attributeKey(tok.value) === "label");
+  const slots = hasLabel ? positionalSlots - 1 : positionalSlots;
   for (const tok of tokens) {
-    const key = attributeKey(tok);
+    const key = tok.fullyQuoted && positionals.length < slots ? undefined : attributeKey(tok.value);
     if (key !== undefined) {
-      attrs[key] = tok.slice(key.length + 1);
+      keys.set(tok, key);
+      attrs[key] = tok.value.slice(key.length + 1);
     } else {
-      positionals.push(tok);
+      positionals.push(tok.value);
     }
   }
 
-  return { positionals, attrs };
+  return { positionals, attrs, keys };
 }
 
 function isJsonRecord(value: unknown): value is Record<string, unknown> {
@@ -207,7 +234,18 @@ function parseJsonDiagram(raw: string): ParseResult {
     if (typeof obj.speed === "string") {
       spec.speed = parseSpeed(obj.speed) ?? "normal";
     }
+    if (obj.motion !== undefined) {
+      const motion = parseMotion(obj.motion);
+      if (motion) spec.motion = motion;
+      else errors.push({ line: 1, message: UNKNOWN_MOTION });
+    }
+    if (obj.flow !== undefined) {
+      const flow = parseFlow(obj.flow);
+      if (flow) spec.flow = flow;
+      else errors.push({ line: 1, message: UNKNOWN_FLOW });
+    }
 
+    const ownFlows = new Map<DiagramEdge, FlowStyle>();
     const nodes = new Map<string, DiagramNode>();
 
     for (const [index, g] of jsonCollection(obj, "groups", errors).entries()) {
@@ -250,20 +288,24 @@ function parseJsonDiagram(raw: string): ParseResult {
         errors.push({ line: 1, message: `edges[${index}] must be an object with non-empty from and to.` });
         continue;
       }
-      spec.edges.push({
+      const flow = parseFlow(e.flow);
+      const edge: DiagramEdge = {
         id: typeof e.id === "string" ? e.id : `edge-${idx++}`,
         from: e.from,
         to: e.to,
         label: typeof e.label === "string" ? e.label : undefined,
-        flow: parseFlow(typeof e.flow === "string" ? e.flow : undefined),
+        flow: flow ?? "packet",
         speed: parseSpeed(typeof e.speed === "string" ? e.speed : undefined),
         color: typeof e.color === "string" ? parseAccent(e.color) : undefined,
         bidir: Boolean(e.bidir),
         packets: typeof e.packets === "number" ? Math.max(1, Math.min(4, Math.round(e.packets))) : undefined,
         curve: parseCurve(typeof e.curve === "string" ? e.curve : undefined),
-      });
+      };
+      spec.edges.push(edge);
+      if (flow) ownFlows.set(edge, flow);
       ensureEdgeNodes(spec, nodes, e.from, e.to);
     }
+    resolveFlows(spec, ownFlows);
   } catch (err) {
     errors.push({
       line: 1,
@@ -295,6 +337,7 @@ export function parseDiagram(source: string): ParseResult {
   const nodeMap = new Map<string, DiagramNode>();
   const declaredActors = new Set<string>();
   const groupMap = new Map<string, DiagramGroup>();
+  const ownFlows = new Map<DiagramEdge, FlowStyle>();
   const lines = source.split(/\r?\n/);
 
   let edgeIdx = 0;
@@ -304,8 +347,8 @@ export function parseDiagram(source: string): ParseResult {
     const rawLine = lines[i].trim();
     if (!rawLine || rawLine.startsWith("#") || rawLine.startsWith("//")) continue;
 
-    // Key: value header directives (title:, subtitle:, theme:, mode:, direction:, speed:)
-    const headerMatch = /^(title|subtitle|theme|mode|direction|speed)\s*:\s*(.+)$/i.exec(rawLine);
+    // Key: value header directives (title:, subtitle:, theme:, mode:, direction:, speed:, motion:, flow:)
+    const headerMatch = HEADER_RE.exec(rawLine);
     if (headerMatch) {
       const key = headerMatch[1].toLowerCase();
       const rawVal = headerMatch[2].trim();
@@ -339,18 +382,26 @@ export function parseDiagram(source: string): ParseResult {
         } else {
           spec.speed = spd;
         }
+      } else if (key === "motion") {
+        const motion = parseMotion(val);
+        if (motion) spec.motion = motion;
+        else errors.push({ line: lineNum, message: UNKNOWN_MOTION });
+      } else if (key === "flow") {
+        const flow = parseFlow(val);
+        if (flow) spec.flow = flow;
+        else errors.push({ line: lineNum, message: UNKNOWN_FLOW });
       }
       continue;
     }
 
-    const tokens = tokenizeLine(rawLine);
+    const tokens = scanLineTokens(rawLine).tokens.filter((token) => token.value !== "");
     if (tokens.length === 0) continue;
 
-    const head = tokens[0].toLowerCase();
+    const head = tokens[0].value.toLowerCase();
 
     // Group declaration: group <id> ["Label"] [color=cyan]
     if (head === "group") {
-      const { positionals, attrs } = splitKeyValues(tokens.slice(1));
+      const { positionals, attrs } = splitKeyValues(tokens.slice(1), 2);
       const id = positionals[0];
       if (!id) {
         errors.push({ line: lineNum, message: "Group declaration requires an id: group <id> \"Label\"" });
@@ -371,7 +422,7 @@ export function parseDiagram(source: string): ParseResult {
 
     // Node declaration: node <id> ["Label"] [sub="..."] [icon=...] [color=...] [badge="..."] [group=...] [pulse=true] [col=0] [row=1] [at=0,1]
     if (head === "node") {
-      const { positionals, attrs } = splitKeyValues(tokens.slice(1));
+      const { positionals, attrs } = splitKeyValues(tokens.slice(1), 2);
       const id = positionals[0];
       if (!id) {
         errors.push({ line: lineNum, message: "Node declaration requires an id: node <id> \"Label\"" });
@@ -422,23 +473,24 @@ export function parseDiagram(source: string): ParseResult {
     // Edge declaration: <from> -> <to> ["label"] [flow=packet] [speed=fast] [bidir=true] [color=...] [packets=2] [curve=smooth]
     // Also supports: <from> <-> <to> (auto bidir=true) and `edge <from> -> <to>`
     const edgeTokens = head === "edge" ? tokens.slice(1) : tokens;
-    const arrowIdx = edgeTokens.findIndex((t) => t === "->" || t === "<->" || t === "-->" || t === "<-->");
+    const arrowIdx = edgeTokens.findIndex(({ value: t }) => t === "->" || t === "<->" || t === "-->" || t === "<-->");
     if (arrowIdx === 1 && edgeTokens.length >= 3) {
-      const from = edgeTokens[0];
-      const arrow = edgeTokens[1];
-      const to = edgeTokens[2];
-      const { positionals, attrs } = splitKeyValues(edgeTokens.slice(3));
+      const from = edgeTokens[0].value;
+      const arrow = edgeTokens[1].value;
+      const to = edgeTokens[2].value;
+      const { positionals, attrs } = splitKeyValues(edgeTokens.slice(3), 1);
 
       const label = positionals[0] || attrs.label;
       const bidir = arrow.startsWith("<") || parseBool(attrs.bidir);
       const packetsNum = attrs.packets !== undefined ? Number(attrs.packets) : undefined;
+      const flow = parseFlow(attrs.flow);
 
       const edge: DiagramEdge = {
         id: `edge-${edgeIdx++}`,
         from,
         to,
         label,
-        flow: parseFlow(attrs.flow),
+        flow: flow ?? "packet",
         speed: parseSpeed(attrs.speed),
         color: attrs.color ? parseAccent(attrs.color) : undefined,
         bidir,
@@ -450,6 +502,7 @@ export function parseDiagram(source: string): ParseResult {
       };
 
       spec.edges.push(edge);
+      if (flow) ownFlows.set(edge, flow);
 
       ensureEdgeNodes(spec, nodeMap, from, to);
       continue;
@@ -460,6 +513,8 @@ export function parseDiagram(source: string): ParseResult {
       message: `Unrecognized statement: "${rawLine.slice(0, 48)}"`,
     });
   }
+
+  resolveFlows(spec, ownFlows);
 
   // Explicit actor declarations determine lifeline order; implicit endpoints
   // follow in their original first-seen order. Keep architecture order intact.
@@ -489,8 +544,8 @@ export function updateNodeGridInSource(
     const { tokens, closed } = scanLineTokens(line);
     const [head, ...args] = tokens.filter((token) => token.value !== "");
     if (!closed || head?.value.toLowerCase() !== "node") continue;
-    const id = args.find((token) => attributeKey(token.value) === undefined);
-    if (id?.value !== nodeId) continue;
+    const { positionals, keys } = splitKeyValues(args, 2);
+    if (positionals[0] !== nodeId) continue;
 
     let updated = "";
     let end = 0;
@@ -499,7 +554,7 @@ export function updateNodeGridInSource(
     for (const token of tokens) {
       const raw = line.slice(token.start, token.end);
       // Match the parser's decoded keys, but leave non-coordinate spans untouched.
-      const key = attributeKey(token.value);
+      const key = keys.get(token);
       if (key !== "at" && key !== "x" && key !== "y") {
         updated += line.slice(end, token.start);
         if (key === "col" || key === "row") {
@@ -521,4 +576,44 @@ export function updateNodeGridInSource(
   }
 
   return source;
+}
+
+export type MotionDirective = "motion" | "flow" | "speed";
+
+/**
+ * Set (or, with `null`, remove) a motion directive in `.wp` or JSON source text. Used by
+ * the Visual Studio's MOTION panel; everything else in the source is left as it was.
+ */
+export function updateMotionInSource(source: string, key: MotionDirective, value: string | null): string {
+  if (source.trim().startsWith("{")) {
+    let diagram: unknown;
+    try {
+      diagram = JSON.parse(source);
+    } catch {
+      return source;
+    }
+    if (!isJsonRecord(diagram)) return source;
+    if (value === null) delete diagram[key];
+    else diagram[key] = value;
+    return JSON.stringify(diagram, null, 2) + "\n";
+  }
+
+  // Lines keep their "\r", if any, so untouched ones come back unchanged.
+  const lines = source.split("\n");
+  const headers = lines.map((line) => HEADER_RE.exec(line.trim())?.[1].toLowerCase());
+  const directive = `${key}: ${value}${source.includes("\r\n") ? "\r" : ""}`;
+  // The last one wins when a directive is repeated.
+  const current = headers.lastIndexOf(key);
+
+  if (value === null) {
+    if (current === -1) return source;
+    return lines.filter((_, i) => headers[i] !== key).join("\n");
+  }
+  if (current !== -1) {
+    lines[current] = directive;
+  } else {
+    const lastHeader = headers.reduce((last, header, i) => (header ? i : last), -1);
+    lines.splice(lastHeader + 1, 0, directive);
+  }
+  return lines.join("\n");
 }
