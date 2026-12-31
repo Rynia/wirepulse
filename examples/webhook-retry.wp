@@ -1,0 +1,18 @@
+title: Webhook Delivery
+subtitle: Retry temporary failures with backoff and isolate undeliverable events
+theme: midnight
+direction: LR
+
+node producer "Event Producer" sub="order.created" icon=server color=cyan
+node queue "Queue" sub="Pending deliveries" icon=queue color=blue
+node worker "Worker" sub="Sign and send" icon=bolt color=violet
+node endpoint "Webhook Endpoint" sub="2xx acknowledges delivery" icon=globe color=emerald
+node dlq "Dead Letter Queue" sub="Fatal or out of retries" icon=queue color=rose
+node retry "Retry Scheduler" sub="Exponential backoff" icon=clock color=amber
+
+producer -> queue "publish" color=cyan
+queue -> worker "consume" color=blue
+worker -> endpoint "HTTPS POST" color=emerald
+worker -> dlq "terminal" color=rose
+worker -> retry "timeout or 5xx" color=amber
+retry -> queue "requeue" flow=dash color=amber
